@@ -1,76 +1,57 @@
 # Spacey
 
-Spacey is a desktop cache cleaner with a Svelte 5 interface and a Rust/Tauri 2 backend. It previews every candidate before deletion and tracks reclaimed space as plant growth.
+**A calm way to clear the clutter on your computer.**
 
-> [!CAUTION]
-> Spacey deletes files. Treat new cleaner rules as safety-critical: add a dry-run test, keep targets inside an explicit allowed root, and verify them on a disposable user account before release.
+Spacey finds caches, temporary files, and other safe-to-remove clutter, then lets you look through every item before anything is deleted. As you free space, your little plant grows too.
 
-## Project layout
+[Download the latest release](../../releases) · [Report a problem](../../issues)
+
+![Spacey in day mode](./assets/Screenshot%202026-07-15%20at%2010.51.02%E2%80%AFAM.png)
+
+## What Spacey cleans
+
+Spacey focuses on clutter that apps can recreate. Depending on your system, that includes:
+
+- User and application caches
+- Browser caches
+- Temporary and incomplete downloads
+- Logs and developer-tool caches
+- Cloud, office, and application-support caches
+- Trash and common leftovers
+
+Support is available for macOS and Linux. Spacey does not scan or delete files on other platforms.
+
+## Get started
+
+- Open **Cleaner** and click **Scan…** to see what Spacey finds.
+- Review the results and choose exactly what you want to clean.
+- Watch your plant grow as you reclaim space.
+
+## How to use Spacey
+
+1. Open **Cleaner** and click **Scan…**. This first step is a preview only; it does not delete files.
+2. Look through the results. Expand folders to see their contents.
+3. Clear a checkbox to keep an item or folder. Selected items are the only ones Spacey will remove.
+4. Click **Clean Up** when you are happy with the selection.
+5. Visit **Activity** whenever you want to see your cleanup history and total space reclaimed.
+
+When you choose **Clean Up**, Spacey uses the list you have just reviewed.
+
+## Can't open Spacey?
+
+On macOS, try opening Spacey once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Enter your Mac password if prompted, then open Spacey again. Apple documents the full process in its [app-opening guide](https://support.apple.com/en-ie/102445).
+
+## Keep a path out of future scans
+
+You can permanently protect a folder or file by adding it to your whitelist. Create `~/.config/spacey/whitelist`, then put one path on each line:
 
 ```text
-.
-├── src/                         # Vite/Svelte frontend
-│   ├── lib/api/                 # Tauri bridge and browser mock
-│   ├── lib/components/          # Svelte UI components
-│   ├── lib/domain/              # Framework-independent models
-│   ├── lib/scene/               # Canvas renderer
-│   ├── styles/                  # Global app styles
-│   ├── App.svelte
-│   └── main.js
-├── src-tauri/                   # Native application boundary
-│   ├── capabilities/            # Tauri permissions
-│   ├── icons/                   # Bundle icons
-│   ├── src/commands.rs          # IPC commands and operation state
-│   ├── src/cleaner.rs           # Scan/delete engine
-│   ├── src/persist.rs           # Atomic application-state storage
-│   ├── src/lib.rs               # Shared Tauri entry point
-│   ├── src/main.rs              # Thin desktop entry point
-│   └── tauri.conf.json
-├── test/                        # Frontend domain tests
-├── index.html
-├── package.json
-└── vite.config.js
+# Keep this application's cache
+~/Library/Caches/com.example.app
 ```
 
-Generated directories (`dist`, `node_modules`, `src-tauri/gen`, and `src-tauri/target`) are intentionally ignored.
+Blank lines and lines starting with `#` are ignored. Spacey also protects sensitive locations by default, including SSH and GPG keys, Mail data, Messages attachments, and iOS device backups.
 
-## Development
+## License and credits
 
-Requirements:
-
-- Node.js 20.19 or newer
-- Current stable Rust with `rustfmt` and `clippy`
-- Tauri 2 platform prerequisites
-
-The cleaner currently supports macOS and Linux. Other platforms fail closed and do not scan or delete files.
-
-```bash
-npm ci
-npm run tauri:dev
-```
-
-The frontend can also run with mock cleaner data:
-
-```bash
-npm run dev
-```
-
-## Validation
-
-```bash
-npm run check
-```
-
-This runs frontend tests/build, Rust formatting, strict Clippy, and all Rust tests.
-
-## Release
-
-```bash
-npm run tauri:build
-```
-
-Production distribution still requires platform signing/notarization and destructive integration tests on every supported OS. Do not distribute an unsigned build as production-ready.
-
-## License and provenance
-
-Spacey is licensed under GPL-3.0-or-later. See [ATTRIBUTION.md](./ATTRIBUTION.md) for cleaner-rule provenance.
+Spacey is free software under the [GPL-3.0-or-later license](./LICENSE). Its cleaner behavior builds on open-source work; see [ATTRIBUTION.md](./ATTRIBUTION.md) for the full provenance and acknowledgements.
