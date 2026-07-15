@@ -1,0 +1,33 @@
+{
+  "name": "spacey",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "lint": "svelte-check --fail-on-warnings",
+    "check:frontend": "npm run lint && npm run test && npm run build",
+    "check:native": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml --all-targets",
+    "check": "npm run check:frontend && npm run check:native",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.11.1"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "@tauri-apps/cli": "^2.11.4",
+    "svelte": "^5.37.0",
+    "svelte-check": "^4.7.2",
+    "typescript": "^6.0.3",
+    "vite": "^7.3.1"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
