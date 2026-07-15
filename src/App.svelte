@@ -7,6 +7,7 @@
     previewClean,
     subscribeCleanProgress,
   } from "./lib/api/backend.js";
+  import { checkForUpdate, downloadAndInstallUpdate, relaunchApp } from "./lib/api/updater.js";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import Detail from "./lib/components/Detail.svelte";
   import { humanBytes, plural } from "./lib/domain/format.js";
@@ -23,6 +24,10 @@
   let lastReport = $state(null);
   let progress = $state(null);
   let status = $state({ kind: "loading", text: "Loading…" });
+  let update = $state(null);
+  let updatePhase = $state("idle");
+  let updateProgress = $state(null);
+  let updateError = $state("");
   let theme = $state(readTheme());
   let systemNight = $state(window.matchMedia("(prefers-color-scheme: dark)").matches);
 
@@ -159,6 +164,33 @@
     }
   }
 
+  async function installUpdate() {
+    if (!update || updatePhase === "downloading") return;
+
+    updatePhase = "downloading";
+    updateProgress = null;
+    updateError = "";
+
+    try {
+      await downloadAndInstallUpdate(update, (event) => {
+        if (event.event === "Started") {
+          updateProgress = { downloaded: 0, total: event.data.contentLength ?? null };
+        } else if (event.event === "Progress") {
+          updateProgress = {
+            downloaded: (updateProgress?.downloaded ?? 0) + event.data.chunkLength,
+            total: updateProgress?.total ?? null,
+          };
+        }
+      });
+      updatePhase = "restarting";
+      await relaunchApp();
+    } catch (error) {
+      console.error("Update installation failed", error);
+      updateError = "Please try again later.";
+      updatePhase = "error";
+    }
+  }
+
   onMount(() => {
     let mounted = true;
     const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -176,6 +208,14 @@
       .finally(() => {
         if (mounted) status = { kind: "ready", text: "Ready." };
       });
+
+    checkForUpdate()
+      .then((availableUpdate) => {
+        if (!mounted || !availableUpdate) return;
+        update = availableUpdate;
+        updatePhase = "available";
+      })
+      .catch((error) => console.error("Update check failed", error));
 
     return () => {
       mounted = false;
@@ -208,10 +248,16 @@
     {busy}
     {progress}
     {excluded}
+    {update}
+    phase={updatePhase}
+    updateProgress={updateProgress}
+    error={updateError}
     onScan={startScan}
     onTogglePath={setPathSelected}
     onTogglePaths={setPathsSelected}
     onCancel={cancelReview}
     onConfirm={confirmClean}
+    onInstallUpdate={installUpdate}
+    onDismissUpdate={() => (update = null)}
   />
 </div>

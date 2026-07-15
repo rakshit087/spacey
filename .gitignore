@@ -17,6 +17,10 @@
 .env.*
 !.env.example
 
+# Tauri updater signing material. The public key is embedded in tauri.conf.json;
+# the private key must only live locally and in GitHub Actions secrets.
+/src-tauri/.tauri/
+
 # Editor and IDE files
 .vscode/
 .idea/

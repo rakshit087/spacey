@@ -2,6 +2,7 @@
   import ActivityPage from "./ActivityPage.svelte";
   import PlantScene from "./PlantScene.svelte";
   import ReviewChecklist from "./ReviewChecklist.svelte";
+  import UpdateNotice from "./UpdateNotice.svelte";
 
   let {
     pane,
@@ -16,11 +17,17 @@
     busy,
     progress,
     excluded,
+    update,
+    phase,
+    updateProgress,
+    error,
     onScan,
     onTogglePath,
     onTogglePaths,
     onCancel,
     onConfirm,
+    onInstallUpdate,
+    onDismissUpdate,
   } = $props();
 
   let reviewing = $derived(Boolean(preview));
@@ -34,6 +41,10 @@
       <button class="btn btn-default" disabled={busy} onclick={onScan}>Scan…</button>
     {/if}
   </header>
+
+  {#if update}
+    <UpdateNotice {update} {phase} progress={updateProgress} {error} onInstall={onInstallUpdate} onDismiss={onDismissUpdate} />
+  {/if}
 
   <div class="content">
     <PlantScene {xp} {night} visible={pane === "home" && !reviewing} />

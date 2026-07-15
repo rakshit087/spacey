@@ -36,7 +36,16 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "icon": ["icons/icon.png"],
     "targets": "all"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDRTg3OTdCNzRBNTBDREQKUldUZERLVjBlM25vUEtVUlN1S0crdFZLZm9Zb0o1d0hSWmdobStvcVl1UXgxOEFJa3BTcDR1VHAK",
+      "endpoints": [
+        "https://github.com/rakshit087/spacey/releases/latest/download/latest.json"
+      ]
+    }
   }
 }
