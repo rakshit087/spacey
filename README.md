@@ -19,7 +19,11 @@ Spacey focuses on clutter that apps can recreate. Depending on your system, that
 - Cloud, office, and application-support caches
 - Trash and common leftovers
 
-Support is available for macOS and Linux. Spacey does not scan or delete files on other platforms.
+Support is available for macOS, Linux, and Windows. On Windows, Spacey scans
+user-owned temporary files, Explorer thumbnails, browser caches, developer-tool
+caches, and common application caches. It does not touch browser history,
+cookies, saved credentials, the registry, Defender quarantine, or Windows
+Update files.
 
 ## Get started
 
@@ -51,6 +55,17 @@ You can permanently protect a folder or file by adding it to your whitelist. Cre
 ```
 
 Blank lines and lines starting with `#` are ignored. Spacey also protects sensitive locations by default, including SSH and GPG keys, Mail data, Messages attachments, and iOS device backups.
+
+On Windows, `~` means your user-profile directory. You can use the same
+whitelist file at `%USERPROFILE%\.config\spacey\whitelist`.
+
+## Maintaining scan targets
+
+The declarative scan targets for Windows, macOS, and Linux live in
+`src-tauri/src/scan_config.rs`. Windows rules name their base directory, scan
+behavior, and (for browsers) processes that must be closed; macOS and Linux
+path sets are grouped there by category. Traversal, age checks, exclusions, and
+deletion safety remain in the shared cleaner engine.
 
 ## License and credits
 

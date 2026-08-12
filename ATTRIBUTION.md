@@ -18,10 +18,29 @@ Where practical, source files that contain adapted logic include an in-file attr
 
 ### BleachBit
 
-For Linux support, BleachBit is the primary upstream reference we intend to study and may selectively adapt from in the future:
+BleachBit's cleaner definitions and Windows safety behavior informed Spacey's
+conservative Windows cache coverage:
 
 - **BleachBit** by **Andrew Ziem and contributors**
 - Repository: <https://github.com/bleachbit/bleachbit>
 - License: **GPL-3.0-or-later**
+- Revision studied: `8608ac5019b4d8f6cbe8fbb0d32976b96fef18d1`
 
-If Spacey later incorporates Linux cleaner definitions or logic derived from BleachBit, those files should retain clear attribution to BleachBit and remain covered by the GPL-compatible licensing already used by this project.
+Spacey uses an independently structured Rust configuration and intentionally
+omits destructive categories such as credentials, browser history, Defender
+quarantine, and Windows Update cleanup. The derived behavior remains covered
+by Spacey's GPL-compatible license.
+
+### FluentCleaner
+
+Spacey's Windows scanner also draws on the two-phase analysis model, environment
+path expansion, application process guards, and reparse-point precautions used
+by:
+
+- **FluentCleaner** by **A Belim app creation and contributors**
+- Repository: <https://github.com/builtbybel/FluentCleaner>
+- License: **MIT**
+- Revision studied: `26059063fc70303538920950380c9e9afd38b4fa`
+
+Copyright (c) 2026 A Belim app creation. The full MIT license and warranty
+disclaimer are available in the upstream repository linked above.
