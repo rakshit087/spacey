@@ -1,6 +1,7 @@
 pub mod cleaner;
 mod commands;
 pub mod persist;
+mod scan_config;
 
 use tauri::Manager;
 

@@ -20,6 +20,8 @@ use std::{
 
 use serde::Serialize;
 
+use crate::scan_config::{self, BaseDir, ScanRule};
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CleanOptions {
     pub dry_run: bool,
@@ -228,10 +230,83 @@ impl Cleaner {
             self.run_macos();
         } else if cfg!(target_os = "linux") {
             self.run_linux();
+        } else if cfg!(target_os = "windows") {
+            self.run_windows();
         } else {
             self.report
                 .warnings
                 .push("This platform is not supported; no files were scanned.".into());
+        }
+    }
+
+    fn run_windows(&mut self) {
+        for category in scan_config::WINDOWS_CATEGORIES {
+            self.run_category(category.name, |cleaner, totals| {
+                for rule in category.rules {
+                    cleaner.run_configured_rule(totals, *rule);
+                }
+            });
+        }
+    }
+
+    fn run_configured_rule(&mut self, totals: &mut CategoryTotals, rule: ScanRule) {
+        match rule {
+            ScanRule::Contents { base, path } => {
+                let root = self.base_dir(base);
+                self.remove_contents_with_root(totals, root.join(path), &root);
+            }
+            ScanRule::FilePrefixes {
+                base,
+                path,
+                prefixes,
+            } => {
+                let root = self.base_dir(base);
+                let parent = root.join(path);
+                let Ok(entries) = fs::read_dir(parent) else {
+                    return;
+                };
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if entry.path().is_file()
+                        && prefixes
+                            .iter()
+                            .any(|prefix| name.starts_with(&prefix.to_ascii_lowercase()))
+                    {
+                        self.remove_path_with_roots(
+                            totals,
+                            entry.path(),
+                            std::slice::from_ref(&root),
+                        );
+                    }
+                }
+            }
+            ScanRule::DownloadSuffixes(suffixes) => {
+                for suffix in suffixes {
+                    self.clean_download_suffix(totals, suffix);
+                }
+            }
+            ScanRule::ChromiumProfiles {
+                base,
+                path,
+                processes,
+            } => {
+                if processes.iter().any(|name| process_running(name)) {
+                    return;
+                }
+                let base_root = self.base_dir(base);
+                self.clean_chromium_profiles_at(totals, base_root.join(path), &base_root);
+            }
+            ScanRule::FirefoxProfiles {
+                base,
+                path,
+                processes,
+            } => {
+                if processes.iter().any(|name| process_running(name)) {
+                    return;
+                }
+                let base_root = self.base_dir(base);
+                self.clean_firefox_profiles_at(totals, base_root.join(path), &base_root);
+            }
         }
     }
 
@@ -297,97 +372,50 @@ impl Cleaner {
     }
 
     fn clean_user_essentials(&mut self, totals: &mut CategoryTotals) {
-        self.clean_contents(totals, "Library/Caches");
-        self.clean_contents(totals, "Library/Logs");
-        self.clean_contents(totals, ".Trash");
+        for path in scan_config::MACOS_USER_CONTENTS {
+            self.clean_contents(totals, path);
+        }
 
-        let recent_dir = self.path("Library/Application Support/com.apple.sharedfilelist");
-        for file_name in [
-            "com.apple.LSSharedFileList.RecentApplications.sfl2",
-            "com.apple.LSSharedFileList.RecentDocuments.sfl2",
-            "com.apple.LSSharedFileList.RecentServers.sfl2",
-            "com.apple.LSSharedFileList.RecentHosts.sfl2",
-            "com.apple.LSSharedFileList.RecentApplications.sfl",
-            "com.apple.LSSharedFileList.RecentDocuments.sfl",
-            "com.apple.LSSharedFileList.RecentServers.sfl",
-            "com.apple.LSSharedFileList.RecentHosts.sfl",
-        ] {
+        let recent_dir = self.path(scan_config::MACOS_RECENT_DIR);
+        for file_name in scan_config::MACOS_RECENT_FILES {
             self.remove_path(totals, recent_dir.join(file_name));
         }
-        self.remove_path(
-            totals,
-            self.path("Library/Preferences/com.apple.recentitems.plist"),
-        );
+        self.remove_path(totals, self.path(scan_config::MACOS_RECENT_PREFERENCES));
 
-        self.clean_download_suffix(totals, ".download");
-        self.clean_download_suffix(totals, ".crdownload");
-        self.clean_download_suffix(totals, ".part");
+        for suffix in scan_config::INCOMPLETE_DOWNLOAD_SUFFIXES {
+            self.clean_download_suffix(totals, suffix);
+        }
 
         if !process_running("Mail") {
-            self.clean_old_files(totals, self.path("Library/Mail Downloads"), 30);
-            self.clean_old_files(
-                totals,
-                self.path("Library/Containers/com.apple.mail/Data/Library/Mail Downloads"),
-                30,
-            );
+            for path in scan_config::MACOS_MAIL_DOWNLOADS {
+                self.clean_old_files(totals, self.path(path), 30);
+            }
         }
 
         self.clean_darwin_runtime(totals);
     }
 
     fn clean_linux_user_caches(&mut self, totals: &mut CategoryTotals) {
-        self.clean_contents_at(totals, self.path(".thumbnails"));
-        self.clean_contents_at(totals, self.xdg_cache_home().join("thumbnails"));
-        self.clean_contents_at(totals, self.xdg_cache_home().join("fontconfig"));
-        self.clean_contents_at(totals, self.xdg_cache_home().join("mesa_shader_cache"));
-        self.clean_contents_at(totals, self.xdg_cache_home().join("tracker"));
-        self.clean_contents_at(totals, self.xdg_cache_home().join("tracker3"));
-        self.clean_contents_at(totals, self.path(".local/share/Trash/files"));
-        self.clean_contents_at(totals, self.path(".local/share/Trash/info"));
+        for path in scan_config::LINUX_HOME_USER_CONTENTS {
+            self.clean_contents_at(totals, self.path(path));
+        }
+        for path in scan_config::LINUX_XDG_CACHE_CONTENTS {
+            self.clean_contents_at(totals, self.xdg_cache_home().join(path));
+        }
 
-        self.clean_download_suffix(totals, ".download");
-        self.clean_download_suffix(totals, ".crdownload");
-        self.clean_download_suffix(totals, ".part");
-        self.clean_download_suffix(totals, ".tmp");
+        for suffix in scan_config::INCOMPLETE_DOWNLOAD_SUFFIXES {
+            self.clean_download_suffix(totals, suffix);
+        }
     }
 
     fn clean_app_caches(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/Saved Application State",
-            "Library/Caches/com.apple.photoanalysisd",
-            "Library/Caches/com.apple.akd",
-            "Library/Caches/com.apple.WebKit.Networking",
-            "Library/DiagnosticReports",
-            "Library/Caches/com.apple.QuickLook.thumbnailcache",
-            "Library/Caches/Quick Look",
-            "Library/IdentityCaches",
-            "Library/Suggestions",
-            "Library/Calendars/Calendar Cache",
-            "Library/Messages/StickerCache",
-            "Library/Messages/Caches/Previews/Attachments",
-            "Library/Messages/Caches/Previews/StickerCache",
-            "Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches",
-            "Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches",
-            "Library/Containers/com.apple.mediaanalysisd/Data/tmp",
-            "Library/Containers/com.apple.AppStore/Data/Library/Caches",
-            "Library/Containers/com.apple.configurator.xpc.InternetService/Data/tmp",
-            "Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp",
-            "Library/Containers/com.apple.geod/Data/tmp",
-            "Library/Containers/com.apple.stocks/Data/Library/Caches",
-            "Library/Caches/com.apple.helpd",
-            "Library/Caches/GeoServices",
-            "Library/Caches/com.apple.AppleMediaServices",
-            "Library/Caches/com.apple.duetexpertd",
-            "Library/Caches/com.apple.parsecd",
-            "Library/Caches/com.apple.python",
-            "Library/Caches/com.apple.e5rt.e5bundlecache",
-        ] {
+        for relative in scan_config::MACOS_APP_CACHES {
             self.clean_contents(totals, relative);
         }
 
         self.clean_children_with_prefix(
             totals,
-            self.path("Library/Caches"),
+            self.path(scan_config::MACOS_LIBRARY_CACHES_DIR),
             "com.apple.iconservices",
         );
         self.clean_container_caches(totals);
@@ -395,231 +423,95 @@ impl Cleaner {
     }
 
     fn clean_linux_browsers(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            ".cache/mozilla/firefox",
-            ".cache/google-chrome",
-            ".cache/google-chrome-beta",
-            ".cache/chromium",
-            ".cache/BraveSoftware/Brave-Browser",
-            ".cache/microsoft-edge",
-            ".cache/vivaldi",
-            ".cache/opera",
-            ".cache/zen",
-            ".cache/qutebrowser",
-            ".cache/puppeteer",
-        ] {
+        for relative in scan_config::LINUX_BROWSER_CACHES {
             self.clean_contents(totals, relative);
         }
 
-        if !process_running("chrome") && !process_running("google-chrome") {
-            self.clean_chromium_profiles(totals, ".config/google-chrome");
-            self.clean_chromium_profiles(totals, ".config/google-chrome-beta");
-            self.clean_chromium_profiles(totals, ".config/chromium");
-        }
-        if !process_running("brave") && !process_running("brave-browser") {
-            self.clean_chromium_profiles(totals, ".config/BraveSoftware/Brave-Browser");
-        }
-        if !process_running("microsoft-edge") {
-            self.clean_chromium_profiles(totals, ".config/microsoft-edge");
-        }
-        if !process_running("vivaldi") {
-            self.clean_chromium_profiles(totals, ".config/vivaldi");
+        for browser in scan_config::LINUX_CHROMIUM_PROFILES {
+            if !browser.processes.iter().any(|name| process_running(name)) {
+                for path in browser.paths {
+                    self.clean_chromium_profiles(totals, path);
+                }
+            }
         }
         if !process_running("firefox") {
-            self.clean_profile_cache2(totals, ".mozilla/firefox");
+            self.clean_profile_cache2(totals, scan_config::LINUX_FIREFOX_PROFILES);
         }
     }
 
     fn clean_browsers(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/Caches/com.apple.Safari",
-            "Library/Caches/Google/Chrome",
-            "Library/Application Support/Google/GoogleUpdater/crx_cache",
-            "Library/Caches/Chromium",
-            ".cache/puppeteer",
-            "Library/Caches/com.microsoft.edgemac",
-            "Library/Caches/company.thebrowser.Browser",
-            "Library/Caches/company.thebrowser.dia",
-            "Library/Caches/BraveSoftware/Brave-Browser",
-            "Library/Caches/net.imput.helium",
-            "Library/Caches/Yandex/YandexBrowser",
-            "Library/Caches/Firefox",
-            "Library/Caches/com.operasoftware.Opera",
-            "Library/Caches/com.vivaldi.Vivaldi",
-            "Library/Caches/Comet",
-            "Library/Caches/com.kagi.kagimacOS",
-            "Library/Caches/zen",
-            "Library/Caches/com.tencent.QQBrowser3",
-        ] {
+        for relative in scan_config::MACOS_BROWSER_CACHES {
             self.clean_contents(totals, relative);
         }
 
-        if !process_running("Google Chrome") {
-            self.clean_chromium_profiles(totals, "Library/Application Support/Google/Chrome");
-        }
-        if !process_running("Arc") {
-            self.clean_chromium_profiles(totals, "Library/Application Support/Arc");
-            self.clean_chromium_profiles(totals, "Library/Application Support/Arc/User Data");
-        }
-        if !process_running("Brave Browser") {
-            self.clean_chromium_profiles(
-                totals,
-                "Library/Application Support/BraveSoftware/Brave-Browser",
-            );
-        }
-        if !process_running("Vivaldi") {
-            self.clean_chromium_profiles(totals, "Library/Application Support/Vivaldi");
+        for browser in scan_config::MACOS_CHROMIUM_PROFILES {
+            if !browser.processes.iter().any(|name| process_running(name)) {
+                for path in browser.paths {
+                    self.clean_chromium_profiles(totals, path);
+                }
+            }
         }
         if !process_running("Firefox") {
-            self.clean_profile_cache2(totals, "Library/Application Support/Firefox/Profiles");
+            self.clean_profile_cache2(totals, scan_config::MACOS_FIREFOX_PROFILES);
         }
 
-        self.clean_old_chromium_versions(
-            totals,
-            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions",
-            "Google Chrome",
-        );
-        self.clean_old_chromium_versions(
-            totals,
-            "/Applications/Microsoft Edge.app/Contents/Frameworks/Microsoft Edge Framework.framework/Versions",
-            "Microsoft Edge",
-        );
-        self.clean_old_chromium_versions(
-            totals,
-            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions",
-            "Brave Browser",
-        );
+        for versions in scan_config::MACOS_OLD_CHROMIUM_VERSIONS {
+            self.clean_old_chromium_versions(totals, versions.path, versions.process);
+        }
     }
 
     fn clean_cloud_and_office(&mut self, totals: &mut CategoryTotals) {
+        for app in scan_config::MACOS_GUARDED_CLOUD_CACHES {
+            if !app.processes.iter().any(|name| process_running(name)) {
+                for path in app.paths {
+                    self.clean_contents(totals, path);
+                }
+            }
+        }
         if !process_running("Dropbox") {
-            self.clean_children_with_prefix(totals, self.path("Library/Caches"), "com.dropbox.");
-            self.clean_contents(totals, "Library/Caches/com.getdropbox.dropbox");
-        }
-        if !process_running("Google Drive") {
-            self.clean_contents(totals, "Library/Caches/com.google.GoogleDrive");
-        }
-        if !process_running("OneDrive") {
-            self.clean_contents(totals, "Library/Caches/com.microsoft.OneDrive");
+            self.clean_children_with_prefix(
+                totals,
+                self.path(scan_config::MACOS_LIBRARY_CACHES_DIR),
+                "com.dropbox.",
+            );
         }
 
-        for relative in [
-            "Library/Caches/com.baidu.netdisk",
-            "Library/Caches/com.alibaba.teambitiondisk",
-            "Library/Caches/com.box.desktop",
-            "Library/Caches/com.microsoft.Word",
-            "Library/Containers/com.microsoft.Word/Data/Library/Caches",
-            "Library/Containers/com.microsoft.Word/Data/tmp",
-            "Library/Containers/com.microsoft.Word/Data/Library/Logs",
-            "Library/Caches/com.microsoft.Excel",
-            "Library/Containers/com.microsoft.Excel/Data/Library/Caches",
-            "Library/Containers/com.microsoft.Excel/Data/tmp",
-            "Library/Containers/com.microsoft.Excel/Data/Library/Logs",
-            "Library/Caches/com.microsoft.Powerpoint",
-            "Library/Caches/com.microsoft.Outlook",
-            "Library/Caches/com.kingsoft.wpsoffice.mac",
-            "Library/Caches/org.mozilla.thunderbird",
-            "Library/Caches/com.apple.mail",
-        ] {
+        for relative in scan_config::MACOS_CLOUD_OFFICE_CACHES {
             self.clean_contents(totals, relative);
         }
-        self.clean_children_with_prefix(totals, self.path("Library/Caches"), "com.apple.iWork.");
-    }
-
-    fn clean_developer_tools(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/Developer/Xcode/DerivedData",
-            "Library/Developer/Xcode/iOS Device Logs",
-            "Library/Developer/Xcode/Products",
-            "Library/Developer/Xcode/DocumentationCache",
-            "Library/Developer/CoreSimulator/Caches",
-            "Library/Caches/org.swift.swiftpm",
-            "Library/Caches/pip",
-            "Library/Caches/go-build",
-            ".npm/_cacache",
-            ".cache/yarn",
-            ".cache/pip",
-            ".cache/go-build",
-            ".cache/huggingface/hub/.locks",
-            ".cargo/registry/cache",
-            ".cargo/git/checkouts",
-            ".dartServer/.analysis-driver",
-            ".pub-cache/_temp",
-        ] {
-            self.clean_contents(totals, relative);
-        }
-        self.clean_children_with_prefix(totals, self.path(".gradle/caches"), "build-cache-");
-        self.clean_children_with_suffix(
+        self.clean_children_with_prefix(
             totals,
-            self.path(".gradle/caches/modules-2/files-2.1"),
-            ".lock",
+            self.path(scan_config::MACOS_LIBRARY_CACHES_DIR),
+            "com.apple.iWork.",
         );
     }
 
+    fn clean_developer_tools(&mut self, totals: &mut CategoryTotals) {
+        for relative in scan_config::MACOS_DEVELOPER_CACHES {
+            self.clean_contents(totals, relative);
+        }
+        self.clean_children_with_prefix(
+            totals,
+            self.path(scan_config::GRADLE_CACHE_DIR),
+            "build-cache-",
+        );
+        self.clean_children_with_suffix(totals, self.path(scan_config::GRADLE_LOCK_DIR), ".lock");
+    }
+
     fn clean_linux_developer_tools(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            ".cache/pip",
-            ".cache/pypoetry",
-            ".cache/go-build",
-            ".cache/yarn",
-            ".cache/npm",
-            ".npm/_cacache",
-            ".cache/pnpm",
-            ".cache/huggingface/hub/.locks",
-            ".cargo/registry/cache",
-            ".cargo/git/checkouts",
-            ".gradle/caches",
-            ".gradle/daemon",
-            ".m2/repository/.cache",
-            ".dartServer/.analysis-driver",
-            ".pub-cache/_temp",
-            ".cache/sccache",
-            ".cache/pre-commit",
-        ] {
+        for relative in scan_config::LINUX_DEVELOPER_CACHES {
             self.clean_contents(totals, relative);
         }
     }
 
     fn clean_application_caches(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/Caches/com.spotify.client",
-            "Library/Caches/com.tinyspeck.slackmacgap",
-            "Library/Caches/com.discordapp.Discord",
-            "Library/Caches/com.figma.Desktop",
-            "Library/Caches/com.raycast.macos",
-            "Library/Caches/com.runningwithcrayons.Alfred",
-            "Library/Caches/com.adobe.acc.AdobeCreativeCloud",
-            "Library/Caches/com.apple.dt.Xcode",
-            "Library/Caches/com.jetbrains.toolbox",
-            "Library/Caches/JetBrains",
-            "Library/Caches/com.electron.docker-frontend",
-            "Library/Caches/com.docker.docker",
-        ] {
+        for relative in scan_config::MACOS_APPLICATION_CACHES {
             self.clean_contents(totals, relative);
         }
     }
 
     fn clean_linux_application_caches(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            ".cache/discord",
-            ".config/discord/Cache",
-            ".config/discord/Code Cache",
-            ".config/discord/GPUCache",
-            ".cache/Slack",
-            ".config/Slack/Cache",
-            ".config/Slack/Code Cache",
-            ".config/Slack/GPUCache",
-            ".cache/Code",
-            ".config/Code/Cache",
-            ".config/Code/CachedData",
-            ".config/Code/Code Cache",
-            ".config/Code/GPUCache",
-            ".cache/spotify",
-            ".cache/JetBrains",
-            ".cache/teams-for-linux",
-            ".cache/libreoffice",
-            ".cache/thunderbird",
-        ] {
+        for relative in scan_config::LINUX_APPLICATION_CACHES {
             self.clean_contents(totals, relative);
         }
 
@@ -629,27 +521,23 @@ impl Cleaner {
     fn clean_linux_trash_and_leftovers(&mut self, totals: &mut CategoryTotals) {
         self.clean_contents_at(totals, self.xdg_state_home().join("Trash/files"));
         self.clean_contents_at(totals, self.xdg_state_home().join("Trash/info"));
-        self.remove_path(totals, self.path(".local/share/recently-used.xbel"));
-        self.clean_old_files(totals, self.path(".local/share/Trash/files"), 30);
+        self.remove_path(totals, self.path(scan_config::LINUX_RECENT_FILE));
+        self.clean_old_files(totals, self.path(scan_config::LINUX_TRASH_FILES), 30);
     }
 
     fn clean_virtualization(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/Caches/com.vmware.fusion",
-            "Library/Caches/com.utmapp.UTM",
-            "Library/Containers/com.utmapp.UTM/Data/Library/Caches",
-            "Library/Containers/com.utmapp.UTM/Data/tmp",
-            "VirtualBox VMs/.cache",
-            "Library/Caches/lima/download/by-url-sha256",
-            ".vagrant.d/tmp",
-        ] {
+        for relative in scan_config::MACOS_VIRTUALIZATION_CACHES {
             self.clean_contents(totals, relative);
         }
-        self.clean_children_with_prefix(totals, self.path("Library/Caches"), "com.parallels.");
+        self.clean_children_with_prefix(
+            totals,
+            self.path(scan_config::MACOS_LIBRARY_CACHES_DIR),
+            "com.parallels.",
+        );
     }
 
     fn clean_application_support(&mut self, totals: &mut CategoryTotals) {
-        let root = self.path("Library/Application Support");
+        let root = self.path(scan_config::MACOS_APPLICATION_SUPPORT_DIR);
         let Ok(entries) = fs::read_dir(root) else {
             return;
         };
@@ -665,19 +553,10 @@ impl Cleaner {
                 continue;
             }
 
-            let markers = [
-                "Code Cache",
-                "GPUCache",
-                "DawnCache",
-                "GrShaderCache",
-                "GraphiteDawnCache",
-                "DawnGraphiteCache",
-                "DawnWebGPUCache",
-                "Crashpad/completed",
-            ];
-
-            let has_regenerable_marker = markers.iter().any(|marker| app_dir.join(marker).exists());
-            for marker in markers {
+            let has_regenerable_marker = scan_config::APPLICATION_SUPPORT_CACHE_MARKERS
+                .iter()
+                .any(|marker| app_dir.join(marker).exists());
+            for marker in scan_config::APPLICATION_SUPPORT_CACHE_MARKERS {
                 self.remove_contents_of_path(totals, app_dir.join(marker));
             }
 
@@ -689,15 +568,11 @@ impl Cleaner {
     }
 
     fn clean_cached_device_firmware(&mut self, totals: &mut CategoryTotals) {
-        for relative in [
-            "Library/iTunes/iPhone Software Updates",
-            "Library/iTunes/iPad Software Updates",
-            "Library/iTunes/iPod Software Updates",
-        ] {
+        for relative in scan_config::MACOS_FIRMWARE_DIRS {
             self.clean_files_with_suffix(totals, self.path(relative), ".ipsw");
         }
 
-        let group_containers = self.path("Library/Group Containers");
+        let group_containers = self.path(scan_config::MACOS_GROUP_CONTAINERS_DIR);
         let Ok(entries) = fs::read_dir(group_containers) else {
             return;
         };
@@ -707,14 +582,14 @@ impl Cleaner {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.ends_with(".group.com.apple.configurator") {
+            if name.ends_with(scan_config::MACOS_CONFIGURATOR_GROUP_SUFFIX) {
                 self.clean_tree_files_with_suffix(totals, path, ".ipsw");
             }
         }
     }
 
     fn clean_container_caches(&mut self, totals: &mut CategoryTotals) {
-        let containers_dir = self.path("Library/Containers");
+        let containers_dir = self.path(scan_config::MACOS_CONTAINERS_DIR);
         let Ok(entries) = fs::read_dir(containers_dir) else {
             return;
         };
@@ -727,12 +602,15 @@ impl Cleaner {
             if is_critical_or_data_protected(&bundle_id) {
                 continue;
             }
-            self.remove_contents_of_path(totals, container_dir.join("Data/Library/Caches"));
+            self.remove_contents_of_path(
+                totals,
+                container_dir.join(scan_config::MACOS_CONTAINER_CACHE_DIR),
+            );
         }
     }
 
     fn clean_group_container_caches(&mut self, totals: &mut CategoryTotals) {
-        let group_containers_dir = self.path("Library/Group Containers");
+        let group_containers_dir = self.path(scan_config::MACOS_GROUP_CONTAINERS_DIR);
         let Ok(entries) = fs::read_dir(group_containers_dir) else {
             return;
         };
@@ -749,20 +627,30 @@ impl Cleaner {
                 continue;
             }
 
-            self.remove_contents_of_path(totals, container_dir.join("Logs"));
-            self.remove_contents_of_path(totals, container_dir.join("Library/Logs"));
+            for path in &scan_config::MACOS_GROUP_CACHE_DIRS[..2] {
+                self.remove_contents_of_path(totals, container_dir.join(path));
+            }
 
             if !is_critical_or_data_protected(&container_id) {
-                self.remove_contents_of_path(totals, container_dir.join("tmp"));
-                self.remove_contents_of_path(totals, container_dir.join("Library/tmp"));
-                self.remove_contents_of_path(totals, container_dir.join("Caches"));
-                self.remove_contents_of_path(totals, container_dir.join("Library/Caches"));
+                for path in &scan_config::MACOS_GROUP_CACHE_DIRS[2..] {
+                    self.remove_contents_of_path(totals, container_dir.join(path));
+                }
             }
         }
     }
 
     fn clean_chromium_profiles(&mut self, totals: &mut CategoryTotals, relative_root: &str) {
         let root = self.path(relative_root);
+        let home = self.home.clone();
+        self.clean_chromium_profiles_at(totals, root, &home);
+    }
+
+    fn clean_chromium_profiles_at(
+        &mut self,
+        totals: &mut CategoryTotals,
+        root: PathBuf,
+        allowed_root: &Path,
+    ) {
         if !is_plain_dir(&root) {
             return;
         }
@@ -775,7 +663,7 @@ impl Cleaner {
             "GraphiteDawnCache",
             "Crashpad/completed",
         ] {
-            self.remove_contents_of_path(totals, root.join(relative));
+            self.remove_contents_with_root(totals, root.join(relative), allowed_root);
         }
 
         let Ok(entries) = fs::read_dir(root) else {
@@ -786,28 +674,31 @@ impl Cleaner {
             if !is_plain_dir(&profile) {
                 continue;
             }
-            for relative in [
-                "Application Cache",
-                "Code Cache",
-                "GPUCache",
-                "DawnCache",
-                "GrShaderCache",
-                "GraphiteDawnCache",
-                "Service Worker/CacheStorage",
-                "Crashpad/completed",
-            ] {
-                self.remove_contents_of_path(totals, profile.join(relative));
+            for relative in scan_config::CHROMIUM_CACHE_MARKERS {
+                self.remove_contents_with_root(totals, profile.join(relative), allowed_root);
             }
         }
     }
 
     fn clean_profile_cache2(&mut self, totals: &mut CategoryTotals, relative_root: &str) {
         let root = self.path(relative_root);
+        let home = self.home.clone();
+        self.clean_firefox_profiles_at(totals, root, &home);
+    }
+
+    fn clean_firefox_profiles_at(
+        &mut self,
+        totals: &mut CategoryTotals,
+        root: PathBuf,
+        allowed_root: &Path,
+    ) {
         let Ok(entries) = fs::read_dir(root) else {
             return;
         };
         for entry in entries.flatten() {
-            self.remove_contents_of_path(totals, entry.path().join("cache2"));
+            for relative in ["cache2", "jumpListCache", "OfflineCache", "thumbnails"] {
+                self.remove_contents_with_root(totals, entry.path().join(relative), allowed_root);
+            }
         }
     }
 
@@ -845,7 +736,11 @@ impl Cleaner {
             if name == "Current" || name == current || !is_plain_dir(&path) {
                 continue;
             }
-            self.remove_path_with_roots(totals, path, &[PathBuf::from("/Applications")]);
+            self.remove_path_with_roots(
+                totals,
+                path,
+                &[PathBuf::from(scan_config::MACOS_APPLICATIONS_ROOT)],
+            );
         }
     }
 
@@ -870,7 +765,7 @@ impl Cleaner {
     }
 
     fn clean_download_suffix(&mut self, totals: &mut CategoryTotals, suffix: &str) {
-        self.clean_files_with_suffix(totals, self.path("Downloads"), suffix);
+        self.clean_files_with_suffix(totals, self.path(scan_config::DOWNLOADS_DIR), suffix);
     }
 
     fn clean_contents_at(&mut self, totals: &mut CategoryTotals, path: PathBuf) {
@@ -996,6 +891,16 @@ impl Cleaner {
     }
 
     fn remove_contents_of_path(&mut self, totals: &mut CategoryTotals, path: PathBuf) {
+        let home = self.home.clone();
+        self.remove_contents_with_root(totals, path, &home);
+    }
+
+    fn remove_contents_with_root(
+        &mut self,
+        totals: &mut CategoryTotals,
+        path: PathBuf,
+        allowed_root: &Path,
+    ) {
         if !is_plain_dir(&path) {
             return;
         }
@@ -1003,7 +908,11 @@ impl Cleaner {
             return;
         };
         for entry in entries.flatten() {
-            self.remove_path(totals, entry.path());
+            self.remove_path_with_roots(
+                totals,
+                entry.path(),
+                std::slice::from_ref(&allowed_root.to_path_buf()),
+            );
         }
     }
 
@@ -1046,17 +955,40 @@ impl Cleaner {
     fn xdg_cache_home(&self) -> PathBuf {
         env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
-            .unwrap_or_else(|| self.path(".cache"))
+            .unwrap_or_else(|| self.path(scan_config::LINUX_DEFAULT_CACHE_DIR))
+    }
+
+    fn base_dir(&self, base: BaseDir) -> PathBuf {
+        match base {
+            BaseDir::Home => self.home.clone(),
+            BaseDir::LocalAppData => env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| self.path("AppData/Local")),
+            BaseDir::RoamingAppData => env::var_os("APPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| self.path("AppData/Roaming")),
+            BaseDir::Temp => {
+                let temp = env::temp_dir();
+                if temp.starts_with(&self.home) {
+                    temp
+                } else {
+                    env::var_os("LOCALAPPDATA")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| self.path("AppData/Local"))
+                        .join("Temp")
+                }
+            }
+        }
     }
 
     fn xdg_state_home(&self) -> PathBuf {
         env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
-            .unwrap_or_else(|| self.path(".local/state"))
+            .unwrap_or_else(|| self.path(scan_config::LINUX_DEFAULT_STATE_DIR))
     }
 
     fn clean_linux_flatpak_caches(&mut self, totals: &mut CategoryTotals) {
-        let root = self.path(".var/app");
+        let root = self.path(scan_config::LINUX_FLATPAK_ROOT);
         let Ok(entries) = fs::read_dir(root) else {
             return;
         };
@@ -1067,10 +999,9 @@ impl Cleaner {
                 continue;
             }
 
-            self.remove_contents_of_path(totals, app_dir.join("cache"));
-            self.remove_contents_of_path(totals, app_dir.join(".cache"));
-            self.remove_contents_of_path(totals, app_dir.join("config").join("Code Cache"));
-            self.remove_contents_of_path(totals, app_dir.join("config").join("GPUCache"));
+            for path in scan_config::LINUX_FLATPAK_CACHE_DIRS {
+                self.remove_contents_of_path(totals, app_dir.join(path));
+            }
         }
     }
 
@@ -1242,11 +1173,37 @@ fn is_darwin_runtime_dir(path: &Path) -> bool {
     text.starts_with("/private/var/folders/") || text.starts_with("/var/folders/")
 }
 
+#[cfg(not(target_os = "windows"))]
 fn process_running(name: &str) -> bool {
     Command::new("pgrep")
         .args(["-x", name])
         .status()
         .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn process_running(name: &str) -> bool {
+    let image_name = if name.to_ascii_lowercase().ends_with(".exe") {
+        name.to_string()
+    } else {
+        format!("{name}.exe")
+    };
+    Command::new("tasklist")
+        .args([
+            "/FI",
+            &format!("IMAGENAME eq {image_name}"),
+            "/FO",
+            "CSV",
+            "/NH",
+        ])
+        .output()
+        .map(|output| {
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout)
+                    .to_ascii_lowercase()
+                    .contains(&format!("\"{}\"", image_name.to_ascii_lowercase()))
+        })
         .unwrap_or(false)
 }
 
