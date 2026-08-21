@@ -17,10 +17,13 @@ jobs:
         include:
           - platform: macos-latest
             args: "--target aarch64-apple-darwin"
+            apple_signing_identity: "-"
           - platform: macos-latest
             args: "--target x86_64-apple-darwin"
+            apple_signing_identity: "-"
           - platform: windows-latest
             args: ""
+            apple_signing_identity: ""
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +41,10 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Ad-hoc signing prevents macOS from treating GitHub-downloaded builds
+          # as damaged. Replace with a Developer ID identity plus notarization
+          # credentials for fully trusted distribution.
+          APPLE_SIGNING_IDENTITY: ${{ matrix.apple_signing_identity }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
