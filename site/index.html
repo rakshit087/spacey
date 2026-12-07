@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spacey: Cleaner for Mac</title>
+  <meta name="description" content="Spacey is a calm, careful cleaner for your Mac. It finds caches and clutter apps can recreate, and shows you every item before anything is deleted. Free and open source.">
+  <meta property="og:title" content="Spacey: Cleaner for Mac">
+  <meta property="og:description" content="A calm, careful way to free up space on your Mac. Free and open source.">
+  <meta property="og:image" content="https://rakshit087.github.io/spacey/icon.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="preload" href="fonts/rethink-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Ink or paper: the saved choice, else the system's dark or light setting.
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      const ink = saved ? saved === "ink" : matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = ink ? "ink" : "paper";
+    })();
+  </script>
+  <style>
+    /* Same type and paper/ink palette as Cove's site (its sibling). The accent is the app's
+       green: #4E7A3B on paper; a lighter shade of it on ink so text stays readable. */
+    @font-face {
+      font-family: "Rethink Sans";
+      font-style: normal;
+      font-display: swap;
+      font-weight: 400 800;
+      src: url("fonts/rethink-sans-latin-wght.woff2") format("woff2-variations");
+    }
+    :root {
+      --bg: #d9d7d2;
+      --ink: #293b3c;
+      --prose: #556261;
+      --muted: #818987;
+      --faint: #9ba09e;
+      --rule: #bfc0bc;
+      --code: #e5e2dd;
+      --accent: #4e7a3b;        /* the app's accent */
+      --fill: #4e7a3b;          /* filled button */
+      --on-fill: #ffffff;
+      font-size: 18px;
+    }
+    html[data-theme="ink"] {
+      --bg: #1d2829;
+      --ink: #d9d7d2;
+      --prose: #afb1ad;
+      --muted: #848886;
+      --faint: #686e6d;
+      --rule: #394242;
+      --code: #253233;
+      --accent: #9bc77f;
+      --fill: #56833c;
+      --on-fill: #ffffff;
+      color-scheme: dark;
+    }
+    html { background: var(--bg); transition: background-color 0.25s ease; }
+    /* Paper grain, very faint. */
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 10;
+      opacity: 0.07; mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    html[data-theme="ink"] body::before { mix-blend-mode: screen; opacity: 0.05; filter: invert(1); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Rethink Sans", system-ui, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 36rem; margin: 0 auto; padding: 0 1.333rem; }
+    a { color: inherit; }
+    .link { text-decoration: underline 1px var(--accent); text-underline-offset: 3px; }
+    .link:hover { color: var(--accent); }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+    nav .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 2.222rem; padding-bottom: 0.444rem; }
+    nav .home { font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+    nav ul { display: flex; gap: 1.111rem; list-style: none; margin: 0; padding: 0; font-size: 0.875rem; }
+    nav ul a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    nav ul a:hover { color: var(--ink); }
+    .theme-toggle {
+      display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted);
+      background: none; border: 0; padding: 0; cursor: pointer; font: inherit; line-height: inherit; height: 1lh; vertical-align: top;
+    }
+    .theme-toggle:hover { color: var(--ink); }
+    .theme-toggle .dot {
+      width: 0.9em; height: 0.9em; border-radius: 50%; border: 1px solid currentColor;
+      background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+    }
+
+    main.wrap { padding-top: 2.667rem; padding-bottom: 3rem; }
+    .icon {
+      width: 64px; height: 64px; display: block; margin-bottom: 1.333rem;
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .icon:hover { transform: rotate(-4deg) scale(1.06); }
+    h1 { font-size: 1.125rem; font-weight: 500; line-height: 1.6; max-width: 38ch; margin: 0; }
+    h1 .name { display: block; font-size: 0.875rem; font-weight: 600; color: var(--accent); margin-bottom: 0.222rem; }
+    section { margin-top: 2.222rem; padding-top: 2.222rem; border-top: 1px solid var(--rule); }
+    section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+    h2 { font-size: 0.875rem; font-weight: 600; margin: 0 0 1.333rem; }
+    p, li { color: var(--prose); line-height: 1.8; }
+    p { margin: 1.111rem 0 0; }
+    h2 + p, h2 + ul, h2 + pre { margin-top: 0; }
+    .faint { color: var(--faint); font-size: 0.875rem; line-height: 1.7; }
+    pre, code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    pre {
+      background: var(--code); border-radius: 6px; padding: 0.75rem 0.9rem; margin: 0;
+      font-size: 0.8rem; line-height: 1.6; color: var(--ink); overflow-x: auto;
+    }
+    code { font-size: 0.85em; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.667rem; margin-top: 1.778rem; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.9rem;
+      border-radius: 4px; font-size: 0.875rem; font-weight: 500; text-decoration: none;
+      border: 1px solid var(--ink); color: var(--ink);
+      transition: background-color 0.15s, color 0.15s, transform 0.15s;
+    }
+    .btn:hover { background: var(--ink); color: var(--bg); }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+    .btn.primary:hover { filter: brightness(1.08); background: var(--fill); color: var(--on-fill); }
+
+    /* Three short points. */
+    .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.333rem; }
+    .points li { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.667rem; align-items: start; }
+    .points svg { width: 1.1rem; height: 1.1rem; margin-top: 0.3rem; color: var(--accent); }
+    .points strong { color: var(--ink); font-weight: 600; display: block; line-height: 1.6; }
+    .points span { display: block; }
+
+    footer.wrap { border-top: 1px solid var(--rule); padding-top: 1.333rem; padding-bottom: 2.667rem; color: var(--faint); font-size: 0.75rem; }
+    .shot { margin-top: 2.222rem; }
+    .shot img { width: 100%; height: auto; display: block; border-radius: 8px; }
+    html[data-theme="ink"] .shot .on-paper, html[data-theme="paper"] .shot .on-ink { display: none; }
+
+    /* A gentle rise on load. */
+    @media (prefers-reduced-motion: no-preference) {
+      main section { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+      main section:nth-child(2) { animation-delay: 0.06s; }
+      main section:nth-child(3) { animation-delay: 0.12s; }
+      main section:nth-child(4) { animation-delay: 0.18s; }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+    }
+
+    @media (max-width: 420px) {
+      .wrap { padding: 0 1rem; }
+      nav .wrap { padding-top: 1.778rem; }
+      main.wrap { padding-top: 2rem; padding-bottom: 2.222rem; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap">
+      <a class="home" href="./">Spacey</a>
+      <ul>
+        <li><a href="#install">Install</a></li>
+        <li><a href="https://github.com/rakshit087/spacey">Source</a></li>
+        <li><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch between ink and paper"><span class="dot" aria-hidden="true"></span></button></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <section>
+      <img class="icon" src="icon.png" alt="Spacey app icon" width="64" height="64">
+      <h1><span class="name">Spacey: Cleaner for Mac</span>A calm, careful way to free up space on your Mac.</h1>
+      <p>Your Mac fills up with caches, logs and leftovers that apps make and forget. Spacey finds them, shows you every single item, and removes only what you tick. Nothing goes until you say so.</p>
+      <div class="actions">
+        <a class="btn primary" id="download-hero" href="https://github.com/rakshit087/spacey/releases/latest">Download for Mac, free</a>
+        <a class="btn" href="https://github.com/rakshit087/spacey">Source on GitHub ↗</a>
+      </div>
+      <div class="shot">
+        <img class="on-paper" src="screenshots/cleaner-light.png" alt="Spacey showing what it found before cleaning" onerror="this.closest('.shot').remove()">
+        <img class="on-ink" src="screenshots/cleaner-dark.png" alt="Spacey showing what it found before cleaning" onerror="this.closest('.shot').remove()">
+      </div>
+    </section>
+
+    <section>
+      <h2>What it does</h2>
+      <ul class="points">
+        <li>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg>
+          <div><strong>Look before you clean.</strong><span>A scan is only a preview. Open any group to see every file, and untick what you want to keep.</span></div>
+        </li>
+        <li>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l6 2.5v4.5c0 4-2.6 6.8-6 8-3.4-1.2-6-4-6-8V5z"/><path d="M7.3 10l2 2 3.5-3.8"/></svg>
+          <div><strong>Careful by default.</strong><span>Only clutter that apps recreate. Your keys, mail, messages, photos, backups and passwords are always left alone.</span></div>
+        </li>
+        <li>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17V9"/><path d="M10 11c-3.5 0-5-2-5-5 3 0 5 1.5 5 5z"/><path d="M10 9.5c0-3 1.8-4.5 5-4.5 0 3-1.5 4.5-5 4.5z"/></svg>
+          <div><strong>Small and native.</strong><span>A real Mac app in SwiftUI, light and dark, with Liquid Glass on macOS 26. No account, no ads.</span></div>
+        </li>
+      </ul>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <pre><code>brew install --cask rakshit087/tap/spacey</code></pre>
+      <p>Or <a class="link" id="download" href="https://github.com/rakshit087/spacey/releases/latest">download the app</a> and drag it to Applications. Spacey runs on macOS 14 or later, on Apple silicon and Intel Macs, and keeps itself up to date.</p>
+    </section>
+
+    <section>
+      <h2>Privacy</h2>
+      <p>Spacey works on your Mac and nowhere else. The only thing it sends over the network is a daily check for a new version. This site has no trackers either.</p>
+    </section>
+
+    <section>
+      <h2>About</h2>
+      <p>Spacey is free and open source under the GPL. Its cleaning rules build on <a class="link" href="https://github.com/tw93/Mole">Mole</a>. If something looks wrong or you have an idea, <a class="link" href="https://github.com/rakshit087/spacey/issues">open an issue</a>.</p>
+      <p class="faint">Swift, SwiftUI, Rust, Sparkle</p>
+    </section>
+  </main>
+  <footer class="wrap">GPL-3.0-or-later · Made by Rakshit Arora · A sibling of <a class="link" href="https://rakshit087.github.io/cove/">Cove</a></footer>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        root.dataset.theme = root.dataset.theme === "ink" ? "paper" : "ink";
+        try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+      });
+    })();
+    // Link straight to the newest DMG once there is a release that has one.
+    fetch("https://api.github.com/repos/rakshit087/spacey/releases/latest")
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(release => {
+        const dmg = (release.assets || []).find(a => /^Spacey-.*\.dmg$/.test(a.name));
+        if (!dmg) return;
+        for (const id of ["download", "download-hero"]) document.getElementById(id).href = dmg.browser_download_url;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
