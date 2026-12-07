@@ -2,22 +2,61 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  validate:
-    runs-on: macos-latest
+  build-and-test:
+    # Needs Xcode with the macOS 26 SDK: Package.swift records SDK 26 for Liquid Glass, and
+    # actool compiles the Icon Composer icon.
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+          fetch-depth: 0 # bundle.sh uses the commit count as the build number
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+
+      # The Rust core. Skipped until core/ exists; then rust-toolchain.toml picks the toolchain.
+      - name: Rust toolchain
+        if: hashFiles('core/Cargo.toml') != ''
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Rust format
+        if: hashFiles('core/Cargo.toml') != ''
+        working-directory: core
+        run: cargo fmt --all -- --check
+      - name: Rust lint
+        if: hashFiles('core/Cargo.toml') != ''
+        working-directory: core
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Rust tests
+        if: hashFiles('core/Cargo.toml') != ''
+        working-directory: core
+        run: cargo test --all-targets
+      - name: Build the core library
+        if: hashFiles('scripts/build-core.sh') != ''
+        run: scripts/build-core.sh
+
+      - name: Build
+        run: swift build
+      - name: Tests
+        run: swift test
+      - name: Bundle (ad hoc signed)
+        run: |
+          SKIP_CORE=1 scripts/bundle.sh
+          codesign --verify --deep --strict build/Spacey.app
+          ditto -c -k --keepParent build/Spacey.app build/Spacey.app.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          components: clippy,rustfmt
-      - run: npm ci
-      - run: npm run check
+          name: Spacey-${{ github.sha }}
+          path: build/Spacey.app.zip
+          retention-days: 7
