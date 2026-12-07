@@ -1,0 +1,93 @@
+import SwiftUI
+import SpaceyKit
+
+/// The Clean screen: idle → scanning → review → cleaning → done. The Scan orb, the progress
+/// ring, the Clean button and the done badge share one matched geometry, so the control the
+/// person pressed turns into the progress it started.
+struct CleanView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var orb
+
+    var body: some View {
+        ZStack {
+            switch model.phase {
+            case .idle:
+                IdleView(orb: orb).transition(stageTransition)
+            case .scanning(let progress):
+                ProgressStage(orb: orb, kind: .scanning(progress)).transition(stageTransition)
+            case .review:
+                ReviewView(orb: orb).transition(.opacity)
+            case .cleaning(let progress):
+                ProgressStage(orb: orb, kind: .cleaning(progress)).transition(stageTransition)
+            case .done(let result):
+                DoneView(orb: orb, result: result).transition(stageTransition)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Brand.Motion.spring(reduceMotion), value: phaseKey)
+    }
+
+    private var stageTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98))
+    }
+
+    /// Changes only when the phase itself changes, not on every progress tick.
+    private var phaseKey: Int {
+        switch model.phase {
+        case .idle: 0
+        case .scanning: 1
+        case .review: 2
+        case .cleaning: 3
+        case .done: 4
+        }
+    }
+}
+
+/// Id of the shared orb geometry.
+enum OrbID { static let id = "orb" }
+
+/// Big figure with a smaller unit: "4.2 GB". Rolls when the value changes.
+struct ByteFigure: View {
+    let bytes: UInt64
+    var numberFont = Brand.Typography.hero
+    var unitFont = Brand.Typography.heroUnit
+
+    var body: some View {
+        let parts = Fmt.byteParts(bytes)
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
+            Text(parts.number)
+                .font(numberFont)
+                .contentTransition(.numericText(value: Double(bytes)))
+            Text(parts.unit)
+                .font(unitFont)
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .animation(Brand.Motion.counter, value: bytes)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Fmt.bytes(bytes))
+    }
+}
+
+/// A failed scan or clean, said quietly under the content (no alert).
+struct QuietMessage: View {
+    let text: String
+    var symbol = "exclamationmark.triangle"
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .foregroundStyle(Brand.warning)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: Brand.Metrics.warningMaxWidth)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+#Preview("Clean") {
+    CleanView()
+        .environment(AppModel.preview())
+        .themed()
+        .frame(width: 700, height: 600)
+}

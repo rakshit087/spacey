@@ -1,0 +1,184 @@
+import AppKit
+import SwiftUI
+import SpaceyKit
+
+/// The two screens, switched from the toolbar (⌘1, ⌘2).
+enum Screen: String, CaseIterable, Identifiable {
+    case clean, activity
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var symbol: String { self == .clean ? "sparkles" : "chart.bar" }
+}
+
+/// Where the Clean screen is: idle → scanning → review → cleaning → done → idle.
+enum CleanPhase: Equatable {
+    case idle
+    case scanning(ScanProgress?)
+    case review
+    case cleaning(CleanProgress?)
+    case done(CleanResult)
+
+    var isBusy: Bool {
+        switch self {
+        case .scanning, .cleaning: true
+        default: false
+        }
+    }
+}
+
+/// App-wide state: the backend, the clean flow, and lifetime stats for Activity.
+@MainActor
+@Observable
+final class AppModel {
+    let backend: any CleanerBackend
+
+    var screen: Screen = .clean
+    private(set) var phase: CleanPhase = .idle
+    /// Last scan, while reviewing or cleaning.
+    private(set) var report: CleanReport?
+    var selection = ReviewSelection(categories: [])
+    /// Categories opened in review.
+    var expanded: Set<String> = []
+    private(set) var state = SpaceyState()
+    /// A failed scan or clean, shown quietly on the Clean screen.
+    var errorMessage: String?
+
+    private var task: Task<Void, Never>?
+
+    init(backend: any CleanerBackend) {
+        self.backend = backend
+    }
+
+    /// The real app uses the Rust core; `SPACEY_MOCK=1` (or `empty`, no history) uses sample data.
+    static func live() -> AppModel {
+        let env = ProcessInfo.processInfo.environment
+        let model: AppModel
+        if let mock = env["SPACEY_MOCK"], !mock.isEmpty {
+            model = AppModel(backend: MockBackend(history: mock != "empty"))
+        } else {
+            model = AppModel(backend: LiveBackend.make())
+        }
+        if let screen = env["SPACEY_SCREEN"].flatMap(Screen.init(rawValue:)) { model.screen = screen }
+        Task { await model.loadState() }
+        // Dev aid for screenshots: SPACEY_PHASE=scanning|review|cleaning|done walks there on launch.
+        if let target = env["SPACEY_PHASE"] { model.walk(to: target) }
+        return model
+    }
+
+    static func preview(history: Bool = true) -> AppModel {
+        AppModel(backend: MockBackend(history: history))
+    }
+
+    func loadState() async {
+        if let state = try? await backend.state() { self.state = state }
+    }
+
+    // MARK: - Clean flow
+
+    func scan() {
+        guard !phase.isBusy else { return }
+        errorMessage = nil
+        report = nil
+        phase = .scanning(nil)
+        let backend = backend
+        task = Task {
+            do {
+                let report = try await backend.scan { progress in
+                    Task { @MainActor in
+                        guard case .scanning = self.phase else { return }
+                        self.phase = .scanning(progress)
+                    }
+                }
+                guard case .scanning = phase else { return }
+                self.report = report
+                selection = ReviewSelection(categories: report.categories.filter { !$0.items.isEmpty })
+                expanded = []
+                phase = .review
+            } catch let error as CleanerError where error.isCancelled {
+                // Cancelled: `cancel()` already went back to idle.
+            } catch {
+                guard case .scanning = phase else { return }
+                errorMessage = error.localizedDescription
+                phase = .idle
+            }
+        }
+    }
+
+    /// Esc: stops a scan, or leaves review without cleaning.
+    func cancel() {
+        switch phase {
+        case .scanning:
+            backend.cancel()
+            task?.cancel()
+            phase = .idle
+        case .review:
+            backend.cancel()
+            report = nil
+            phase = .idle
+        default:
+            break
+        }
+    }
+
+    func clean() {
+        guard phase == .review, !selection.isEmpty else { return }
+        let excluded = selection.excludedPaths
+        phase = .cleaning(nil)
+        let backend = backend
+        task = Task {
+            do {
+                let result = try await backend.clean(excluding: excluded) { progress in
+                    Task { @MainActor in
+                        guard case .cleaning = self.phase else { return }
+                        self.phase = .cleaning(progress)
+                    }
+                }
+                state = SpaceyState(lifetimeBytes: result.lifetimeBytes, totalCleans: result.totalCleans,
+                                    history: result.history)
+                report = nil
+                phase = .done(result)
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            } catch {
+                errorMessage = error.localizedDescription
+                report = nil
+                phase = .idle
+            }
+        }
+    }
+
+    /// Back to the start after a clean.
+    func finish() {
+        guard case .done = phase else { return }
+        phase = .idle
+    }
+
+    /// Selected bytes while reviewing, otherwise nil.
+    var reviewTotal: UInt64? { phase == .review ? selection.selectedBytes : nil }
+
+    private func walk(to target: String) {
+        guard ["scanning", "review", "review-mixed", "cleaning", "done"].contains(target) else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            scan()
+            if target == "scanning" { return }
+            while phase != .review { try? await Task.sleep(for: .milliseconds(50)) }
+            if target == "review" { return }
+            if target == "review-mixed", let first = selection.categories.first {
+                // Partly selected first category, opened, and one category off.
+                expanded = [first.id]
+                for item in first.items.prefix(2) { selection.set(item, in: first, selected: false) }
+                if let logs = selection.categories.first(where: { $0.name == "Logs" }) { selection.set(logs, selected: false) }
+                return
+            }
+            clean()
+        }
+    }
+}
+
+/// The backend the shipped app uses.
+///
+/// TODO(core): return `RustBackend` once the core thread's branch lands. Until then the real app
+/// runs on sample data too, so the UI can be built and checked.
+enum LiveBackend {
+    static func make() -> any CleanerBackend { MockBackend() }
+}

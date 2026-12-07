@@ -1,0 +1,66 @@
+import SwiftUI
+import SpaceyKit
+
+/// After a clean: the freed amount lands with a spring, a check bounces, then back to idle.
+struct DoneView: View {
+    let orb: Namespace.ID
+    let result: CleanResult
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var landed = false
+
+    var body: some View {
+        let report = result.report
+        VStack(spacing: Brand.Metrics.sectionSpacing) {
+            Spacer(minLength: 0)
+            ZStack {
+                Circle()
+                    .fill(theme.color.opacity(Brand.Opacity.selection))
+                    .matchedGeometryEffect(id: OrbID.id, in: orb)
+                VStack(spacing: Brand.Metrics.tightSpacing) {
+                    Image(systemName: "checkmark")
+                        .font(.system(.title, design: .rounded).weight(.bold))
+                        .foregroundStyle(theme.color)
+                        .symbolEffect(.bounce, value: landed)
+                    ByteFigure(bytes: landed ? report.freedBytes : 0, numberFont: Brand.Typography.ring,
+                               unitFont: .callout.weight(.medium))
+                    Text("freed")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .scaleEffect(landed || reduceMotion ? 1 : Brand.Motion.landFrom)
+            }
+            .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Done. \(Fmt.bytes(report.freedBytes)) freed.")
+
+            VStack(spacing: Brand.Metrics.tightSpacing) {
+                Text("All clean")
+                    .font(.title2.weight(.semibold))
+                Text(summary(report))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if let warning = result.persistenceWarning {
+                QuietMessage(text: warning)
+            }
+            Button("Done") { model.finish() }
+                .primaryAction()
+                .keyboardShortcut(.defaultAction)
+            Spacer(minLength: 0)
+        }
+        .padding(Brand.Metrics.screenPadding)
+        .task {
+            if !reduceMotion { try? await Task.sleep(for: Brand.Motion.landDelay) }
+            withAnimation(Brand.Motion.land(reduceMotion)) { landed = true }
+        }
+    }
+
+    private func summary(_ report: CleanReport) -> String {
+        let categories = report.categories.count
+        let what = "\(Fmt.items(report.itemsRemoved)) from \(categories == 1 ? "1 category" : "\(categories) categories")"
+        return "\(what) · \(Fmt.bytes(result.lifetimeBytes)) freed with Spacey in all"
+    }
+}
