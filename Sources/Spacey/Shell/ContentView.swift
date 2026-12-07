@@ -6,6 +6,7 @@ import SpaceyKit
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @State private var orbVisible = true
 
     var body: some View {
         @Bindable var model = model
@@ -18,6 +19,9 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
         .animation(Brand.Motion.fade, value: model.screen)
+        // The orb stops animating while nobody can see it.
+        .environment(\.orbVisible, orbVisible)
+        .background { WindowVisibilityReader { orbVisible = $0 } }
         .navigationTitle("Spacey")
         .toolbar {
             ToolbarItem(placement: .principal) {

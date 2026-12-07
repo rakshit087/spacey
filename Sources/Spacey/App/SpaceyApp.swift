@@ -73,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let accent = ProcessInfo.processInfo.environment["SPACEY_ACCENT"], AccentTheme(rawValue: accent) != nil {
             UserDefaults.standard.set(accent, forKey: AccentTheme.storageKey)
         }
+        // SPACEY_ORB=halo|matte|lens|gather picks the orb style (preview).
+        if let orb = ProcessInfo.processInfo.environment["SPACEY_ORB"], OrbStyle(rawValue: orb) != nil {
+            UserDefaults.standard.set(orb, forKey: OrbStyle.storageKey)
+        }
         // Dev aid: SPACEY_CUSTOM_HEX=F5E27A sets the custom accent colour.
         if let hex = ProcessInfo.processInfo.environment["SPACEY_CUSTOM_HEX"].flatMap({ Int($0, radix: 16) }) {
             UserDefaults.standard.set(hex, forKey: AccentTheme.customKey)

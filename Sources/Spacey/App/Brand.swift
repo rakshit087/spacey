@@ -124,11 +124,24 @@ enum Brand {
         static let settingsTabSpacing: CGFloat = 4
         static let settingsTabIcon: CGFloat = 18
         static let generalHeight: CGFloat = 200
-        static let appearanceHeight: CGFloat = 260
+        static let appearanceHeight: CGFloat = 320
         /// Quiet warning line.
         static let warningMaxWidth: CGFloat = 420
         static let popoverWidth: CGFloat = 360
         static let popoverPadding: CGFloat = 14
+    }
+
+    /// Clean screen orb (preview of four research directions).
+    enum Orb {
+        /// 30 fps cap: the flow is slow, so more frames only cost CPU.
+        static let frameInterval: Double = 1.0 / 30
+        /// The moment the orb freezes at under Reduce Motion.
+        static let stillTime: Double = 3.2
+        static let hoverSpring = Animation.spring(response: 0.35, dampingFraction: 0.85)
+        /// Room above and below the orb for its progress stroke and glow.
+        static let padding: CGFloat = 10
+        /// Size of the orb's drawing canvas relative to the orb (room for glow and dots).
+        static let canvasScale: CGFloat = 1.75
     }
 
     /// Animation tokens. Every one falls back to a short fade under Reduce Motion.

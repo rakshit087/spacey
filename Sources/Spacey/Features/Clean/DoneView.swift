@@ -6,7 +6,7 @@ struct DoneView: View {
     let orb: Namespace.ID
     let result: CleanResult
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
+    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .matte
     @Environment(\.reduceMotion) private var reduceMotion
     @State private var landed = false
 
@@ -14,24 +14,21 @@ struct DoneView: View {
         let report = result.report
         VStack(spacing: Brand.Metrics.sectionSpacing) {
             Spacer(minLength: 0)
-            ZStack {
-                Circle()
-                    .fill(theme.color.opacity(Brand.Opacity.selection))
-                    .orbGeometry(orb)
-                VStack(spacing: Brand.Metrics.tightSpacing) {
-                    Image(systemName: "checkmark")
-                        .font(.system(.title, design: .rounded).weight(.bold))
-                        .foregroundStyle(theme.ink)
-                        .symbolEffect(.bounce, value: reduceMotion ? false : landed)
-                    ByteFigure(bytes: landed ? report.freedBytes : 0, numberFont: Brand.Typography.ring,
-                               unitFont: .callout.weight(.medium), unitOf: report.freedBytes)
-                    Text("freed")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: Brand.Metrics.sectionSpacing) {
+                StyledOrb(phase: .done) {
+                    if style.figureOnOrb {
+                        VStack(spacing: Brand.Metrics.tightSpacing) {
+                            check(.title3)
+                            freed(report)
+                        }
+                    } else {
+                        check(.largeTitle)
+                    }
                 }
-                .scaleEffect(landed || reduceMotion ? 1 : Brand.Motion.landFrom)
+                .orbGeometry(orb)
+                .padding(.vertical, Brand.Orb.padding)
+                if !style.figureOnOrb { freed(report) }
             }
-            .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Done. \(Fmt.bytes(report.freedBytes)) freed.")
 
@@ -56,6 +53,23 @@ struct DoneView: View {
             if !reduceMotion { try? await Task.sleep(for: Brand.Motion.landDelay) }
             withAnimation(Brand.Motion.land(reduceMotion)) { landed = true }
         }
+    }
+
+    private func check(_ style: Font.TextStyle) -> some View {
+        Image(systemName: "checkmark")
+            .font(.system(style, design: .rounded).weight(.bold))
+            .symbolEffect(.bounce, value: reduceMotion ? false : landed)
+    }
+
+    private func freed(_ report: CleanReport) -> some View {
+        VStack(spacing: Brand.Metrics.tightSpacing) {
+            ByteFigure(bytes: landed ? report.freedBytes : 0, numberFont: Brand.Typography.ring,
+                       unitFont: .callout.weight(.medium), unitOf: report.freedBytes)
+            Text("freed")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .scaleEffect(landed || reduceMotion ? 1 : Brand.Motion.landFrom)
     }
 
     private func summary(_ report: CleanReport) -> String {

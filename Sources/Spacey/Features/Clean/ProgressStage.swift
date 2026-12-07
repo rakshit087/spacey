@@ -12,28 +12,19 @@ struct ProgressStage: View {
     let orb: Namespace.ID
     let kind: Kind
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
+    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .matte
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {
             Spacer(minLength: 0)
-            ZStack {
-                Circle()
-                    .stroke(theme.ink.opacity(Brand.Opacity.ringTrack), lineWidth: Brand.Metrics.ringWidth)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(theme.ink, style: StrokeStyle(lineWidth: Brand.Metrics.ringWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(Brand.Motion.counter, value: fraction)
-                VStack(spacing: Brand.Metrics.tightSpacing) {
-                    ByteFigure(bytes: bytes, numberFont: Brand.Typography.ring, unitFont: .callout.weight(.medium))
-                    Text(isScanning ? "found" : "freed")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: Brand.Metrics.sectionSpacing) {
+                StyledOrb(phase: .working(fraction)) {
+                    if style.figureOnOrb { figure }
                 }
+                .orbGeometry(orb)
+                .padding(.vertical, Brand.Orb.padding)
+                if !style.figureOnOrb { figure }
             }
-            .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
-            .orbGeometry(orb)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isScanning ? "Scanning" : "Cleaning")
             .accessibilityValue("\(Fmt.bytes(bytes)) \(isScanning ? "found" : "freed"), \(Int(fraction * 100)) percent")
@@ -63,6 +54,15 @@ struct ProgressStage: View {
             Spacer(minLength: 0)
         }
         .padding(Brand.Metrics.screenPadding)
+    }
+
+    private var figure: some View {
+        VStack(spacing: Brand.Metrics.tightSpacing) {
+            ByteFigure(bytes: bytes, numberFont: Brand.Typography.ring, unitFont: .callout.weight(.medium))
+            Text(isScanning ? "found" : "freed")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var isScanning: Bool {

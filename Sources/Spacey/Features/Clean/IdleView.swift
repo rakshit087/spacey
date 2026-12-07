@@ -38,54 +38,34 @@ struct IdleView: View {
     }
 }
 
-/// The round Scan button. Liquid Glass tinted with the accent on macOS 26, a solid accent
-/// disc before that. Grows a little on hover, gives on press.
+/// The Scan button: the orb in the chosen style. Swells a little on hover, gives on press.
 struct ScanOrb: View {
     let orb: Namespace.ID
     let action: () -> Void
-    @Environment(\.theme) private var theme
     @Environment(\.reduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Text("Scan")
-                .font(Brand.Typography.orb)
-                .foregroundStyle(theme.onAccent)
-                .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
-                .background { disc }
-                .contentShape(Circle())
+            StyledOrb(phase: .idle, hover: hovering ? 1 : 0) {
+                Text("Scan").font(Brand.Typography.orb)
+            }
+            .contentShape(Circle())
         }
-        .buttonStyle(OrbButtonStyle(hovering: hovering, reduceMotion: reduceMotion))
+        .buttonStyle(OrbButtonStyle(reduceMotion: reduceMotion))
+        .orbGeometry(orb)
         .onHover { hovering = $0 }
         .accessibilityLabel("Scan")
         .accessibilityHint("Looks for files that are safe to remove. Nothing is deleted yet.")
         .help("Scan for clutter (⌘R)")
     }
-
-    @ViewBuilder private var disc: some View {
-        if #available(macOS 26, *) {
-            Circle()
-                .fill(theme.color.opacity(Brand.Opacity.barFill))
-                .glassEffect(.regular.tint(theme.color).interactive(), in: Circle())
-                .orbGeometry(orb)
-                .shadow(color: theme.color.opacity(hovering ? Brand.Opacity.glow : 0), radius: Brand.Metrics.sectionSpacing)
-        } else {
-            Circle()
-                .fill(theme.color.gradient)
-                .orbGeometry(orb)
-                .shadow(color: theme.color.opacity(hovering ? Brand.Opacity.glow : 0), radius: Brand.Metrics.sectionSpacing)
-        }
-    }
 }
 
 private struct OrbButtonStyle: ButtonStyle {
-    let hovering: Bool
     let reduceMotion: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let scale = reduceMotion ? 1
-            : (configuration.isPressed ? Brand.Metrics.orbPressScale : (hovering ? Brand.Metrics.orbHoverScale : 1))
+        let scale = reduceMotion || !configuration.isPressed ? 1 : Brand.Metrics.orbPressScale
         configuration.label
             .scaleEffect(scale)
             .animation(Brand.Motion.spring(reduceMotion), value: scale)
