@@ -6,7 +6,7 @@ import SwiftUI
 struct AppearanceSettingsView: View {
     @AppStorage(AccentTheme.storageKey) private var accent: AccentTheme = .spacey
     @AppStorage(AccentTheme.customKey) private var customHex = AccentTheme.defaultCustomHex
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @Namespace private var ring
 
     var body: some View {
@@ -54,7 +54,7 @@ private struct Swatch: View {
     let ring: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {

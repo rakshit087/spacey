@@ -19,10 +19,10 @@ struct ProgressStage: View {
             Spacer(minLength: 0)
             ZStack {
                 Circle()
-                    .stroke(theme.color.opacity(Brand.Opacity.ringTrack), lineWidth: Brand.Metrics.ringWidth)
+                    .stroke(theme.ink.opacity(Brand.Opacity.ringTrack), lineWidth: Brand.Metrics.ringWidth)
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(theme.color, style: StrokeStyle(lineWidth: Brand.Metrics.ringWidth, lineCap: .round))
+                    .stroke(theme.ink, style: StrokeStyle(lineWidth: Brand.Metrics.ringWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(Brand.Motion.counter, value: fraction)
                 VStack(spacing: Brand.Metrics.tightSpacing) {
@@ -33,7 +33,7 @@ struct ProgressStage: View {
                 }
             }
             .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
-            .matchedGeometryEffect(id: OrbID.id, in: orb)
+            .orbGeometry(orb)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isScanning ? "Scanning" : "Cleaning")
             .accessibilityValue("\(Fmt.bytes(bytes)) \(isScanning ? "found" : "freed"), \(Int(fraction * 100)) percent")

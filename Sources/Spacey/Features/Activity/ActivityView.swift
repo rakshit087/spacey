@@ -52,7 +52,7 @@ struct StatCard: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol).foregroundStyle(theme.color)
+                Image(systemName: symbol).foregroundStyle(theme.ink)
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
@@ -100,7 +100,7 @@ private struct HistoryChart: View {
             Chart(weeks) { week in
                 BarMark(x: .value("Week", week.start, unit: .weekOfYear),
                         y: .value("Freed", Double(week.bytes)))
-                    .foregroundStyle(theme.color.gradient)
+                    .foregroundStyle(theme.ink.gradient)
                     .cornerRadius(Brand.Metrics.chartBarRadius)
                     .accessibilityLabel(week.start.formatted(.dateTime.day().month(.abbreviated)))
                     .accessibilityValue(Fmt.bytes(week.bytes))

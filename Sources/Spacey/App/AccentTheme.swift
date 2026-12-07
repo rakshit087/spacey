@@ -48,7 +48,20 @@ enum AccentTheme: String, CaseIterable, Identifiable {
     /// Text and symbols drawn on top of a filled accent.
     func onAccent(customHex: Int) -> Color {
         guard self == .custom else { return .white }
-        return NSColor(hex: customHex).contrastWithWhite >= 3 ? .white : Color.black.opacity(0.85)
+        return NSColor(hex: customHex).contrastWithWhite >= Brand.Contrast.onFill ? .white : Color.black.opacity(0.85)
+    }
+
+    /// The accent as ink: text, symbols, strokes and bars drawn on the window background.
+    /// Presets already read on both backgrounds. A custom colour is darkened (light mode) or
+    /// lightened (dark mode) just enough to reach `Brand.Contrast.ink` against the background.
+    func ink(customHex: Int) -> NSColor {
+        guard self == .custom else { return nsColor(customHex: customHex) }
+        let base = NSColor(hex: customHex)
+        let light = base.adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.lightBackground)
+        let dark = base.adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.darkBackground)
+        return NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        }
     }
 }
 
@@ -58,11 +71,12 @@ struct Theme: Equatable {
     var accent: AccentTheme
     var customHex: Int
 
+    /// The picked colour, for fills that carry `onAccent` text (buttons, checkboxes, the orb).
     var color: Color { accent.color(customHex: customHex) }
+    /// Readable accent for text, symbols, strokes and bars on the background; also the tint.
+    var ink: Color { Color(nsColor: accent.ink(customHex: customHex)) }
     var onAccent: Color { accent.onAccent(customHex: customHex) }
     var selection: Color { Brand.selection(color) }
-    /// A light custom accent: labels on it switch to dark text.
-    var needsDarkText: Bool { accent == .custom && NSColor(hex: customHex).contrastWithWhite < 3 }
     /// Changes whenever the visible colour changes, to drive the theme animation.
     var key: String { accent == .custom ? "custom-\(customHex)" : accent.rawValue }
 
@@ -88,9 +102,31 @@ struct Themed: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme(accent: accent, customHex: customHex)
         content
-            .tint(theme.color)
+            .tint(theme.ink)
             .environment(\.theme, theme)
             .animation(Brand.Motion.theme, value: theme.key)
+            .modifier(MotionPreference())
+    }
+}
+
+/// The system's Reduce Motion setting, or SPACEY_REDUCE_MOTION=1 (dev aid, to check the
+/// fallbacks without changing the system). Views read `\.reduceMotion`, set here.
+private struct MotionPreference: ViewModifier {
+    private static let forced = ProcessInfo.processInfo.environment["SPACEY_REDUCE_MOTION"] == "1"
+    @Environment(\.accessibilityReduceMotion) private var system
+    func body(content: Content) -> some View {
+        content.environment(\.reduceMotion, system || Self.forced)
+    }
+}
+
+private struct ReduceMotionKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var reduceMotion: Bool {
+        get { self[ReduceMotionKey.self] }
+        set { self[ReduceMotionKey.self] = newValue }
     }
 }
 

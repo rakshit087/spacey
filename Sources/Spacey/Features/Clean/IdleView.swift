@@ -44,7 +44,7 @@ struct ScanOrb: View {
     let orb: Namespace.ID
     let action: () -> Void
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -68,12 +68,12 @@ struct ScanOrb: View {
             Circle()
                 .fill(theme.color.opacity(Brand.Opacity.barFill))
                 .glassEffect(.regular.tint(theme.color).interactive(), in: Circle())
-                .matchedGeometryEffect(id: OrbID.id, in: orb)
+                .orbGeometry(orb)
                 .shadow(color: theme.color.opacity(hovering ? Brand.Opacity.glow : 0), radius: Brand.Metrics.sectionSpacing)
         } else {
             Circle()
                 .fill(theme.color.gradient)
-                .matchedGeometryEffect(id: OrbID.id, in: orb)
+                .orbGeometry(orb)
                 .shadow(color: theme.color.opacity(hovering ? Brand.Opacity.glow : 0), radius: Brand.Metrics.sectionSpacing)
         }
     }

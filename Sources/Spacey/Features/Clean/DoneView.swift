@@ -7,7 +7,7 @@ struct DoneView: View {
     let result: CleanResult
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @State private var landed = false
 
     var body: some View {
@@ -17,14 +17,14 @@ struct DoneView: View {
             ZStack {
                 Circle()
                     .fill(theme.color.opacity(Brand.Opacity.selection))
-                    .matchedGeometryEffect(id: OrbID.id, in: orb)
+                    .orbGeometry(orb)
                 VStack(spacing: Brand.Metrics.tightSpacing) {
                     Image(systemName: "checkmark")
                         .font(.system(.title, design: .rounded).weight(.bold))
-                        .foregroundStyle(theme.color)
-                        .symbolEffect(.bounce, value: landed)
+                        .foregroundStyle(theme.ink)
+                        .symbolEffect(.bounce, value: reduceMotion ? false : landed)
                     ByteFigure(bytes: landed ? report.freedBytes : 0, numberFont: Brand.Typography.ring,
-                               unitFont: .callout.weight(.medium))
+                               unitFont: .callout.weight(.medium), unitOf: report.freedBytes)
                     Text("freed")
                         .font(.caption)
                         .foregroundStyle(.secondary)

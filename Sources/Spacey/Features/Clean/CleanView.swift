@@ -6,7 +6,7 @@ import SpaceyKit
 /// person pressed turns into the progress it started.
 struct CleanView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @Namespace private var orb
 
     var body: some View {
@@ -47,18 +47,35 @@ struct CleanView: View {
 /// Id of the shared orb geometry.
 enum OrbID { static let id = "orb" }
 
+/// Shares the orb's frame across phases so one control morphs into the next. Under Reduce
+/// Motion there is no morph: the phases only cross-fade.
+private struct OrbGeometry: ViewModifier {
+    let orb: Namespace.ID
+    @Environment(\.reduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        if reduceMotion { content } else { content.matchedGeometryEffect(id: OrbID.id, in: orb) }
+    }
+}
+
+extension View {
+    func orbGeometry(_ orb: Namespace.ID) -> some View { modifier(OrbGeometry(orb: orb)) }
+}
+
 /// Big figure with a smaller unit: "4.2 GB". Rolls when the value changes.
 struct ByteFigure: View {
     let bytes: UInt64
     var numberFont = Brand.Typography.hero
     var unitFont = Brand.Typography.heroUnit
+    /// Pins the unit to this value's (for a figure counting up to it).
+    var unitOf: UInt64? = nil
+    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
-        let parts = Fmt.byteParts(bytes)
+        let parts = unitOf.map { Fmt.byteParts(bytes, unitOf: $0) } ?? Fmt.byteParts(bytes)
         HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
             Text(parts.number)
                 .font(numberFont)
-                .contentTransition(.numericText(value: Double(bytes)))
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(bytes)))
             Text(parts.unit)
                 .font(unitFont)
                 .foregroundStyle(.secondary)

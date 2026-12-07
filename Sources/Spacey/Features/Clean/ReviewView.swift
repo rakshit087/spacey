@@ -6,7 +6,7 @@ import SpaceyKit
 struct ReviewView: View {
     let orb: Namespace.ID
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,7 +102,7 @@ struct ReviewView: View {
             .primaryAction()
             .keyboardShortcut(.defaultAction)
             .disabled(selection.isEmpty)
-            .matchedGeometryEffect(id: OrbID.id, in: orb)
+            .orbGeometry(orb)
             .help("Delete the selected items (Return)")
             .accessibilityHint("Deletes \(Fmt.items(selection.selectedItems)).")
         }
@@ -151,7 +151,7 @@ private struct CategoryRow: View {
     let toggleExpanded: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -175,7 +175,7 @@ private struct CategoryRow: View {
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     Image(systemName: CategorySymbol.named(category.name))
-                        .foregroundStyle(state == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(theme.color))
+                        .foregroundStyle(state == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(theme.ink))
                         .frame(width: Brand.Metrics.iconBox)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(category.name)
@@ -219,7 +219,7 @@ private struct ItemRow: View {
     let item: CleanItem
     let category: CleanCategory
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -295,7 +295,7 @@ private struct SizeBar: View {
         ZStack(alignment: .leading) {
             Capsule().fill(Brand.track).frame(width: width)
             Capsule().fill(Color.primary.opacity(Brand.Opacity.ringTrack)).frame(width: max(whole, Brand.Metrics.barHeight))
-            Capsule().fill(theme.color.opacity(Brand.Opacity.barFill)).frame(width: part > 0 ? max(part, Brand.Metrics.barHeight) : 0)
+            Capsule().fill(theme.ink.opacity(Brand.Opacity.barFill)).frame(width: part > 0 ? max(part, Brand.Metrics.barHeight) : 0)
         }
         .frame(width: width, height: Brand.Metrics.barHeight)
         .accessibilityHidden(true)

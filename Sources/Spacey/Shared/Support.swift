@@ -10,18 +10,38 @@ struct PressDimButtonStyle: ButtonStyle {
     }
 }
 
-/// Main action of a screen: a solid accent capsule. Text on it follows the theme so a light
-/// custom accent stays readable.
+/// Main action of a screen: a solid accent capsule with `onAccent` text. Drawn here rather
+/// than with `.borderedProminent`, which drops its fill in an inactive window and would leave
+/// dark text (on a light custom accent) on a dark background.
 struct PrimaryActionStyle: ViewModifier {
-    @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
-        // Solid accent, not prominent glass: the glass tints its label towards the accent,
-        // which leaves pale text on darker green. A solid capsule keeps white text crisp.
-        content
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+        content.buttonStyle(PrimaryButtonStyle())
+    }
+}
+
+private struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.reduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.medium))
             .foregroundStyle(theme.onAccent)
+            .padding(.horizontal, Brand.Metrics.primaryPaddingH)
+            .frame(minHeight: Brand.Metrics.primaryHeight)
+            .background {
+                Capsule()
+                    .fill(theme.color)
+                    .overlay(Capsule().fill(Color.white.opacity(hovering && isEnabled ? Brand.Opacity.hoverLift : 0)))
+            }
+            .opacity(isEnabled ? (configuration.isPressed ? Brand.Opacity.primaryPressed : 1) : Brand.Opacity.disabled)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? Brand.Metrics.primaryPressScale : 1)
+            .contentShape(Capsule())
+            .onHover { hovering = $0 }
+            .animation(Brand.Motion.quick(reduceMotion), value: hovering)
+            .animation(Brand.Motion.quick(reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -47,7 +67,7 @@ extension View {
 struct HoverTextButtonStyle: ButtonStyle {
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -77,7 +97,7 @@ struct CheckBox: View {
     enum Mark: Equatable { case on, off, mixed }
     let mark: Mark
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Brand.Metrics.checkboxRadius, style: .continuous)

@@ -73,6 +73,13 @@ final class FormattingTests: XCTestCase {
         XCTAssertTrue(parts.number.hasPrefix("4"))
     }
 
+    func testBytePartsPinnedUnit() {
+        XCTAssertEqual(Fmt.byteParts(0, unitOf: 4_200_000_000).unit, "GB")
+        XCTAssertEqual(Fmt.byteParts(0, unitOf: 4_200_000_000).number, "0")
+        XCTAssertEqual(Fmt.byteParts(2_100_000_000, unitOf: 4_200_000_000).unit, "GB")
+        XCTAssertEqual(Fmt.byteParts(0, unitOf: 5_000_000).unit, "MB")
+    }
+
     func testHistoryDateRoundTrip() {
         let date = Fmt.historyDate("2026-12-07")!
         XCTAssertEqual(Fmt.historyString(date), "2026-12-07")

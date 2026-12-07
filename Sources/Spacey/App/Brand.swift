@@ -18,13 +18,26 @@ enum Brand {
     /// above 4.5:1 on it, whatever the accent).
     static func selection(_ accent: Color) -> Color { accent.opacity(Opacity.selection) }
 
+    /// Contrast targets (WCAG ratios) and the backgrounds they are measured against.
+    enum Contrast {
+        /// White text on a filled accent; below this, text on it turns dark.
+        static let onFill: CGFloat = 3
+        /// Accent-coloured text and symbols on the window background.
+        static let ink: CGFloat = 3.5
+        static let lightBackground = NSColor.white
+        static let darkBackground = NSColor(hex: 0x1E1E1E)
+    }
+
     enum Opacity {
         static let selection: Double = 0.16
         static let barFill: Double = 0.85
         static let pressed: Double = 0.55
+        static let primaryPressed: Double = 0.8
         static let disabled: Double = 0.4
         static let ringTrack: Double = 0.14
         static let glow: Double = 0.35
+        /// White wash over a hovered primary button.
+        static let hoverLift: Double = 0.12
     }
 
     /// Text styles beyond the system ones.
@@ -70,6 +83,10 @@ enum Brand {
         static let barPaddingH: CGFloat = 20
         static let barPaddingV: CGFloat = 12
         static let barSpacing: CGFloat = 10
+        /// Primary (accent capsule) button.
+        static let primaryHeight: CGFloat = 30
+        static let primaryPaddingH: CGFloat = 16
+        static let primaryPressScale: CGFloat = 0.97
         /// Review rows.
         static let rowHeight: CGFloat = 40
         static let itemRowHeight: CGFloat = 30
@@ -102,6 +119,10 @@ enum Brand {
         static let swatchHoverScale: CGFloat = 1.08
         /// Settings panes.
         static let settingsWidth: CGFloat = 460
+        /// Settings tab bar: each tab's size, gap and icon size.
+        static let settingsTab = CGSize(width: 76, height: 50)
+        static let settingsTabSpacing: CGFloat = 4
+        static let settingsTabIcon: CGFloat = 18
         static let generalHeight: CGFloat = 200
         static let appearanceHeight: CGFloat = 260
         /// Quiet warning line.
@@ -152,7 +173,29 @@ extension NSColor {
     }
 
     /// Contrast ratio against white.
-    var contrastWithWhite: CGFloat { 1.05 / (luminance + 0.05) }
+    var contrastWithWhite: CGFloat { contrast(with: .white) }
+
+    func contrast(with other: NSColor) -> CGFloat {
+        let a = luminance, b = other.luminance
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /// This colour, darkened or lightened in small steps (keeping its hue) until it reaches
+    /// `ratio` against `background`. Unchanged when it already does.
+    func adjusted(toContrast ratio: CGFloat, against background: NSColor) -> NSColor {
+        guard let c = usingColorSpace(.sRGB) else { return self }
+        if c.contrast(with: background) >= ratio { return c }
+        let darken = background.luminance > 0.5
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        var candidate = c
+        for _ in 0..<40 {
+            if darken { b = max(0, b - 0.025) } else { b = min(1, b + 0.025); s = max(0, s - 0.02) }
+            candidate = NSColor(hue: h, saturation: s, brightness: b, alpha: a).usingColorSpace(.sRGB) ?? c
+            if candidate.contrast(with: background) >= ratio { break }
+        }
+        return candidate
+    }
 
     var hexValue: Int {
         guard let c = usingColorSpace(.sRGB) else { return 0 }
