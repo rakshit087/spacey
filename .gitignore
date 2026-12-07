@@ -30,3 +30,9 @@
 
 # macOS
 .DS_Store
+
+# Swift / native app
+/.build/
+/build/
+/core/target/
+.swiftpm/
