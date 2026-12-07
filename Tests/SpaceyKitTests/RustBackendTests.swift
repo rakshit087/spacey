@@ -10,9 +10,6 @@ final class RustBackendTests: XCTestCase {
     private var backend: RustBackend!
 
     override func setUpWithError() throws {
-        guard RustBackend.coreVersion != "stub" else {
-            throw XCTSkip("Rust core not built; run scripts/build-core.sh")
-        }
         stateDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("spacey-tests-\(UUID().uuidString)", isDirectory: true)
         backend = RustBackend(stateDirectory: stateDirectory)

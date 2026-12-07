@@ -2,11 +2,12 @@
 import Foundation
 import PackageDescription
 
-// The Rust core (core/) is built by scripts/build-core.sh into a universal static library.
-// When it is missing, CSpaceyCore compiles a stub instead, so the app still builds.
+// The Rust core (core/) is built by scripts/build-core.sh into a universal static library, which
+// every build links. Run that script first (scripts/bundle.sh and CI do). There is deliberately no
+// "use a stub when the library is missing" switch: SwiftPM caches the evaluated manifest by its
+// contents, so such a check goes stale and can silently ship a build without the real core.
 let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let coreLibDir = "\(packageDir)/core/target/universal"
-let hasCore = FileManager.default.fileExists(atPath: "\(coreLibDir)/libspacey_core.a")
 
 let package = Package(
     name: "Spacey",
@@ -23,10 +24,8 @@ let package = Package(
     targets: [
         .target(
             name: "CSpaceyCore",
-            cSettings: hasCore ? [] : [.define("SPACEY_CORE_STUB")],
-            linkerSettings: hasCore
-                ? [.unsafeFlags(["-L\(coreLibDir)"]), .linkedLibrary("spacey_core")]
-                : []
+            linkerSettings: [.unsafeFlags(["-L\(coreLibDir)"]), .linkedLibrary("spacey_core"),
+                             .linkedFramework("CoreFoundation")]
         ),
         .target(name: "SpaceyKit", dependencies: ["CSpaceyCore"]),
         // Linker flags as in Cove: record SDK 26 so macOS 26 draws Liquid Glass, and find

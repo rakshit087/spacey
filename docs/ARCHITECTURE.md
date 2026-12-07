@@ -19,8 +19,8 @@ JSON envelope (`{"ok": ...}` or `{"error": "..."}`) that the caller frees with
 `spacey_string_free`. Progress arrives through a C callback. `RustBackend` wraps this in
 `async` Swift and decodes with `.convertFromSnakeCase`.
 
-If `libspacey_core.a` has not been built, `Package.swift` compiles `Sources/CSpaceyCore/stub.c`
-instead, so the app still builds and runs against sample data.
+Every build links `libspacey_core.a`, so run `scripts/build-core.sh` before `swift build`.
+`SPACEY_MOCK=1` runs the app on `MockBackend`'s sample data instead.
 
 ## Building and releasing
 

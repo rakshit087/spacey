@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Build the Rust core (core/) as a universal static library at
-# core/target/universal/libspacey_core.a. Once it exists, `swift build` links it instead of the
-# stub in Sources/CSpaceyCore/stub.c (see Package.swift).
+# core/target/universal/libspacey_core.a, which every `swift build` links (see Package.swift).
 #
 # Env:
 #   MACOSX_DEPLOYMENT_TARGET   default 14.0, the app's minimum macOS

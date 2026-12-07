@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dev loop: build Spacey, launch it, and rebuild + relaunch whenever a Swift file under Sources/
-# or a Rust file under core/ changes. bundle.sh rebuilds the core when scripts/build-core.sh
-# exists; without the core library the app runs on the stub core with sample data.
+# or a Rust file under core/ changes. bundle.sh rebuilds the Rust core first. For sample data
+# instead of a real scan, launch with SPACEY_MOCK=1.
 # Usage: scripts/dev.sh
 # Ctrl-C stops the watcher and quits the app.
 set -uo pipefail

@@ -175,10 +175,8 @@ final class AppModel {
     }
 }
 
-/// The backend the shipped app uses.
-///
-/// TODO(core): return `RustBackend` once the core thread's branch lands. Until then the real app
-/// runs on sample data too, so the UI can be built and checked.
+/// The backend the shipped app uses: the Rust core, with state in the old Tauri app's folder so
+/// history carries over. `SPACEY_MOCK=1` switches to sample data (see `AppModel.live`).
 enum LiveBackend {
-    static func make() -> any CleanerBackend { MockBackend() }
+    static func make() -> any CleanerBackend { RustBackend() }
 }

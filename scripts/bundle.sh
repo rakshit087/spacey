@@ -23,8 +23,7 @@ SU_FEED_URL="${SU_FEED_URL:-https://rakshit087.github.io/spacey/appcast.xml}"
 # (generate_keys --account spacey) and in the SPARKLE_ED_PRIVATE_KEY CI secret.
 SU_PUBLIC_ED_KEY=2uQm7upUbWX/gHizBhG458rVZl2Vs2t2pRuPGtF5kuA=
 
-# 1. The Rust core. Package.swift links core/target/universal/libspacey_core.a when it exists,
-#    and compiles a stub with sample data when it does not.
+# 1. The Rust core. Package.swift always links core/target/universal/libspacey_core.a.
 if [ "${SKIP_CORE:-0}" != 1 ] && [ -x scripts/build-core.sh ]; then
   scripts/build-core.sh
 fi

@@ -18,12 +18,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together.
 Needs Xcode 26 or later and Rust (via [rustup](https://rustup.rs)).
 
 ```bash
+scripts/build-core.sh   # the Rust core; needs rustup (https://rustup.rs)
 swift build
 swift test
 scripts/bundle.sh && open build/Spacey.app
 ```
 
-Without the Rust library (`core/target/universal/libspacey_core.a`), the app builds against a stub with sample data, so you can work on the UI without Rust.
+Every build links the Rust library (`core/target/universal/libspacey_core.a`), so run `scripts/build-core.sh` first and again after changing `core/`. To work on the UI with sample data instead of a real scan, launch with `SPACEY_MOCK=1`.
 
 Dev loop that rebuilds and relaunches on every change under `Sources/` or `core/`:
 

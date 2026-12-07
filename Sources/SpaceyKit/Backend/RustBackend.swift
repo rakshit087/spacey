@@ -14,7 +14,7 @@ public final class RustBackend: CleanerBackend {
         return support.appendingPathComponent("com.rakshit087.spacey", isDirectory: true)
     }
 
-    /// Version of the linked core, e.g. "0.2.0" ("stub" when the Rust library was not built).
+    /// Version of the linked core, e.g. "0.2.0".
     public static var coreVersion: String { String(cString: spacey_core_version()) }
 
     private let queue = DispatchQueue(label: "com.rakshit087.spacey.core", qos: .userInitiated,
