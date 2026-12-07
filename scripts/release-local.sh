@@ -14,9 +14,9 @@
 #   https://github.com/rakshit087/spacey/releases/latest/download/latest.json
 # and checks a minisign signature made with the Tauri updater key. When that key is given
 # (TAURI_SIGNING_PRIVATE_KEY, the key text, or TAURI_SIGNING_PRIVATE_KEY_PATH, a file; plus
-# TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one), this release also carries
-# Spacey.app.tar.gz, its .sig and latest.json, so old installs update straight into the native
-# app. Without the key, old installs stay on 0.1.x until the user downloads the new DMG.
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one), release.sh signs Spacey.app.tar.gz and
+# writes latest.json, and this release carries them, so old installs update straight into the
+# native app. Without the key, old installs stay on 0.1.x until the user downloads the new DMG.
 #
 # The release notes are the VERSION's section of CHANGELOG.md.
 #
@@ -32,7 +32,6 @@ TAP=rakshit087/homebrew-tap
 DMG="dist/Spacey-$VERSION.dmg"
 TARBALL=dist/Spacey.app.tar.gz
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
-TAURI_CLI="@tauri-apps/cli@2.11.4" # the version the Tauri app was built with
 WORK="$(mktemp -d)"
 trap 'git worktree remove --force "$WORK/pages" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
@@ -42,14 +41,6 @@ fi
 
 SIGNED=0
 if [ -n "${SIGN_IDENTITY:-}" ]; then SIGNED=1; NOTARY_PROFILE="${NOTARY_PROFILE:-cove}"; fi
-
-TAURI_MIGRATION=0
-if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]; then
-  TAURI_MIGRATION=1
-  command -v npx >/dev/null || { echo "npx (Node.js) is needed to sign the Tauri update" >&2; exit 1; }
-else
-  echo "warning: no Tauri updater key; old 0.1.x installs will not update to $VERSION by themselves" >&2
-fi
 
 echo "==> Building $DMG (signed: $SIGNED)"
 if [ "$SIGNED" = 1 ]; then SIGN_IDENTITY="$SIGN_IDENTITY" NOTARY_PROFILE="$NOTARY_PROFILE" scripts/release.sh
@@ -61,28 +52,8 @@ awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} o
 if [ ! -s "$WORK/changes.md" ]; then echo "CHANGELOG.md has no section for $VERSION" >&2; exit 1; fi
 
 ASSETS=("$DMG" "$DMG.sha256")
-if [ "$TAURI_MIGRATION" = 1 ]; then
-  echo "==> Signing the update for the old Tauri app"
-  # Reads TAURI_SIGNING_PRIVATE_KEY(_PATH) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from the env.
-  # Writes $TARBALL.sig. Output goes to /dev/null so nothing about the key reaches the log.
-  npx --yes "$TAURI_CLI" signer sign "$TARBALL" >/dev/null
-  [ -s "$TARBALL.sig" ] || { echo "Tauri signing produced no $TARBALL.sig" >&2; exit 1; }
-  # The universal app serves both Apple silicon and Intel. No Windows entry: the native app is
-  # Mac only, so Windows installs of 0.1.x find no update and stay as they are.
-  URL="https://github.com/$REPO/releases/download/$TAG/Spacey.app.tar.gz" \
-  SIG_FILE="$TARBALL.sig" VERSION="$VERSION" \
-  python3 -I -c '
-import json, os, datetime
-sig = open(os.environ["SIG_FILE"]).read().strip()
-entry = {"signature": sig, "url": os.environ["URL"]}
-print(json.dumps({
-    "version": os.environ["VERSION"],
-    "notes": "Spacey is now a native Mac app: faster, smaller, and it updates itself from here on.",
-    "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "platforms": {"darwin-aarch64": entry, "darwin-x86_64": entry},
-}, indent=2))' > dist/latest.json
-  ASSETS+=("$TARBALL" "$TARBALL.sig" dist/latest.json)
-fi
+# release.sh signs the Tauri migration update when it has the key.
+if [ -s dist/latest.json ]; then ASSETS+=("$TARBALL" "$TARBALL.sig" dist/latest.json); fi
 
 echo "==> Publishing the GitHub release"
 {
@@ -106,8 +77,12 @@ gh release create "$TAG" "${ASSETS[@]}" -R "$REPO" --target "$(git rev-parse HEA
   --title "Spacey: Cleaner for Mac $VERSION" --notes-file "$WORK/notes.md"
 
 echo "==> Updating the appcast on gh-pages"
-git fetch -q origin gh-pages
-git worktree add -q --detach "$WORK/pages" origin/gh-pages
+if git fetch -q origin gh-pages; then
+  git worktree add -q --detach "$WORK/pages" origin/gh-pages
+else # first release: start the branch
+  git worktree add -q --detach "$WORK/pages"
+  (cd "$WORK/pages" && git checkout -q --orphan gh-pages && git rm -rfq . && touch .nojekyll && git add .nojekyll)
+fi
 mkdir -p "$WORK/feed"
 [ -f "$WORK/pages/appcast.xml" ] && cp "$WORK/pages/appcast.xml" "$WORK/feed/"
 cp "$DMG" "$WORK/feed/"

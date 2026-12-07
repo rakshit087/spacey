@@ -3,7 +3,8 @@
 # Writes to dist/:
 #   Spacey-<version>.dmg (+ .sha256)  for GitHub Releases, Sparkle and the Homebrew cask
 #   Spacey.app.tar.gz                 the stapled app, for the one-time update of the old
-#                                     Tauri app (0.1.x); release-local.sh signs and uploads it
+#                                     Tauri app (0.1.x)
+#   Spacey.app.tar.gz.sig, latest.json  only with the Tauri updater key (see below)
 #
 # Env:
 #   SIGN_IDENTITY     "Developer ID Application: Name (TEAMID)". Required unless DRY_RUN=1.
@@ -12,6 +13,11 @@
 #     ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID   an App Store Connect API key (.p8)
 #   DRY_RUN=1         ad hoc signing, no notarization: checks the packaging only.
 #   BUILD_NUMBER      passed to bundle.sh (CI sets it).
+#   TAURI_SIGNING_PRIVATE_KEY (the key text) or TAURI_SIGNING_PRIVATE_KEY_PATH (a file), and
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#                     the old Tauri app's updater key. Old installs fetch
+#                     releases/latest/download/latest.json and only install what this key
+#                     signed. Needs npx (Node.js).
 #   REUSE_APP=1       keep build/Spacey.app as built, signed and notarized by an earlier run
 #                     (for example after notarytool timed out), and only staple it.
 set -euo pipefail
@@ -40,7 +46,7 @@ APP=build/Spacey.app
 DIST=dist
 if [ "${REUSE_APP:-0}" = 1 ]; then
   echo "==> Reusing $APP"
-  xcrun stapler staple "$APP"
+  if [ "$DRY_RUN" != 1 ]; then xcrun stapler staple "$APP"; fi
   rm -rf "$DIST" && mkdir -p "$DIST"
 else
   echo "==> Building Spacey $VERSION (universal, release)"
@@ -84,5 +90,27 @@ fi
 shasum -a 256 "$DMG" | tee "$DMG.sha256"
 
 # 3. The app as the old Tauri updater expects it: a gzipped tar with Spacey.app at the top.
-COPYFILE_DISABLE=1 tar -czf "$DIST/Spacey.app.tar.gz" -C "$(dirname "$APP")" Spacey.app
+TARBALL="$DIST/Spacey.app.tar.gz"
+COPYFILE_DISABLE=1 tar -czf "$TARBALL" -C "$(dirname "$APP")" Spacey.app
+if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]; then
+  echo "==> Signing the update for the old Tauri app"
+  # The Tauri CLI reads the key and password from the env and writes $TARBALL.sig. Its output
+  # goes to /dev/null so nothing about the key reaches the log.
+  npx --yes @tauri-apps/cli@2.11.4 signer sign "$TARBALL" >/dev/null
+  [ -s "$TARBALL.sig" ] || { echo "Tauri signing produced no $TARBALL.sig" >&2; exit 1; }
+  # The universal app serves Apple silicon and Intel. No Windows entry: the native app is Mac
+  # only, so Windows installs of 0.1.x find no update for their platform and stay as they are.
+  URL="https://github.com/rakshit087/spacey/releases/download/v$VERSION/Spacey.app.tar.gz" \
+  SIG_FILE="$TARBALL.sig" VERSION_NUMBER="$VERSION" python3 -I -c '
+import json, os, datetime
+entry = {"signature": open(os.environ["SIG_FILE"]).read().strip(), "url": os.environ["URL"]}
+print(json.dumps({
+    "version": os.environ["VERSION_NUMBER"],
+    "notes": "Spacey is now a native Mac app: faster, smaller, and it updates itself from here on.",
+    "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "platforms": {"darwin-aarch64": entry, "darwin-x86_64": entry},
+}, indent=2))' > "$DIST/latest.json"
+else
+  echo "note: no Tauri updater key, so no latest.json; 0.1.x installs will not update by themselves" >&2
+fi
 echo "$DMG"
