@@ -47,11 +47,12 @@ rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices" \
        "$FW/Headers" "$FW/Versions/B/Headers" "$FW/PrivateHeaders" "$FW/Versions/B/PrivateHeaders" \
        "$FW/Modules" "$FW/Versions/B/Modules"
 
-# App icon: the Icon Composer document gives macOS 26+ its Default, Dark and Tinted looks
-# (Assets.car) plus a Spacey.icns for older systems. Without Xcode's actool, use the flat
-# icon.icns made from icon.svg.
-if xcrun --find actool >/dev/null 2>&1; then
-  xcrun actool Resources/Icon/Spacey.icon --compile "$APP/Contents/Resources" --app-icon Spacey \
+# App icon. If there is an Icon Composer document (Resources/Icon/Spacey.icon) and Xcode's
+# actool, it gives macOS 26+ the Default, Dark and Tinted looks (Assets.car) plus a Spacey.icns
+# for older systems. Otherwise use the flat Resources/Icon/icon.icns.
+ICON_DOC=Resources/Icon/Spacey.icon
+if [ -d "$ICON_DOC" ] && xcrun --find actool >/dev/null 2>&1; then
+  xcrun actool "$ICON_DOC" --compile "$APP/Contents/Resources" --app-icon Spacey \
     --platform macosx --minimum-deployment-target 14.0 \
     --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null
 else
