@@ -28,3 +28,6 @@ opt-level = 3
 # Unwind (not abort) so the FFI boundary can catch panics and return {"error": ...}.
 panic = "unwind"
 strip = "debuginfo"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.191"
