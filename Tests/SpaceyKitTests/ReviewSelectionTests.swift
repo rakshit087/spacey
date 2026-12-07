@@ -73,6 +73,11 @@ final class FormattingTests: XCTestCase {
         XCTAssertTrue(parts.number.hasPrefix("4"))
     }
 
+    func testGigabytesKeepTwoDecimals() {
+        XCTAssertEqual(Fmt.bytes(1_900_000_000), "1.90 GB")
+        XCTAssertEqual(Fmt.bytes(1_320_000_000), "1.32 GB")
+    }
+
     func testBytePartsPinnedUnit() {
         XCTAssertEqual(Fmt.byteParts(0, unitOf: 4_200_000_000).unit, "GB")
         XCTAssertEqual(Fmt.byteParts(0, unitOf: 4_200_000_000).number, "0")

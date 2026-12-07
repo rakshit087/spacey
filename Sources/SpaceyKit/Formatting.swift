@@ -2,7 +2,7 @@ import Foundation
 
 /// Display formatting shared by the app and its tests.
 public enum Fmt {
-    /// "4.2 GB". Decimal units, like Finder.
+    /// "4.20 GB". Decimal units, like Finder; GB always with two decimals.
     public static func bytes(_ value: UInt64) -> String {
         formatter(count: true, unit: true).string(fromByteCount: clamp(value))
     }
@@ -81,6 +81,8 @@ public enum Fmt {
         f.includesCount = count
         f.includesUnit = unit
         f.allowsNonnumericFormatting = false
+        // Same precision in a column: "1.90 GB" beside "1.32 GB", not "1.9 GB".
+        f.zeroPadsFractionDigits = true
         return f
     }
 }
