@@ -85,9 +85,19 @@ impl CleanReport {
 struct CategoryTotals {
     bytes: u64,
     items: Vec<CleanItem>,
-    /// Paths that passed every safety check, waiting to be sized (and, outside
-    /// a dry run, deleted) once the category's rules have all run.
-    pending: Vec<PathBuf>,
+}
+
+/// A path that passed every safety check, found by a rule of `category`.
+/// It is sized (and, outside a dry run, deleted) only after every category's
+/// rules have run and overlaps between rules are resolved.
+struct Candidate {
+    path: PathBuf,
+    category: usize,
+    /// Depth of what the rule targeted: the folder whose contents it lists, or
+    /// the path itself for rules that pick paths one by one (by name, prefix,
+    /// suffix or age). Deeper means more specific.
+    specificity: usize,
+    allowed_roots: Vec<PathBuf>,
 }
 
 impl CategoryTotals {
@@ -255,10 +265,11 @@ struct Cleaner<'s> {
     whitelist: Vec<PathBuf>,
     report: CleanReport,
     signals: &'s ScanSignals<'s>,
-    /// Every path already listed by an earlier rule, so a path reached by two
-    /// rules (e.g. `~/Library/Caches/*` and `~/Library/Caches/pip/*`) is
-    /// counted once, in the first category that claims it.
-    claimed: HashSet<PathBuf>,
+    /// Category names in run order; `candidates` refer to them by index.
+    categories: Vec<String>,
+    candidates: Vec<Candidate>,
+    /// Depth of the folder whose contents are being listed right now, if any.
+    contents_target: Option<usize>,
     /// `pgrep` answers for this run; asking again within one scan is wasted work.
     running: HashMap<String, bool>,
 }
@@ -278,7 +289,9 @@ impl<'s> Cleaner<'s> {
             options,
             whitelist,
             signals,
-            claimed: HashSet::new(),
+            categories: Vec::new(),
+            candidates: Vec::new(),
+            contents_target: None,
             running: HashMap::new(),
         }
     }
@@ -315,6 +328,7 @@ impl<'s> Cleaner<'s> {
                 .warnings
                 .push("This platform is not supported; no files were scanned.".into());
         }
+        self.finish();
     }
 
     fn run_windows(&mut self) {
@@ -434,27 +448,150 @@ impl<'s> Cleaner<'s> {
         });
     }
 
+    /// Runs a category's rules, which only collect candidates. Sizing and
+    /// deletion happen in [`Cleaner::finish`], once every rule has run.
     fn run_category(&mut self, name: &str, f: impl FnOnce(&mut Self, &mut CategoryTotals)) {
         if self.signals.is_cancelled() {
             return;
         }
-        self.signals.begin_category(name);
+        if self.categories.is_empty() {
+            // Something to show while rules are collected.
+            self.signals.begin_category(name);
+        }
+        self.categories.push(name.to_string());
         let mut totals = CategoryTotals::default();
         f(self, &mut totals);
-        self.finish_category(&mut totals);
-        self.signals.end_category();
+    }
+
+    /// Resolves overlaps, then per category: sizes its paths in parallel and
+    /// records them (dry run) or deletes them, in category order.
+    fn finish(&mut self) {
         if self.signals.is_cancelled() {
             return;
         }
-        if !totals.items.is_empty() {
-            self.report.freed_bytes = self.report.freed_bytes.saturating_add(totals.bytes);
-            self.report.items_removed += totals.items.len();
-            self.report.categories.push(CleanCategoryReport {
-                name: name.to_string(),
-                bytes: totals.bytes,
-                item_count: totals.items.len(),
-                items: totals.items,
-            });
+        let mut per_category = self.resolve_overlaps();
+        let names = std::mem::take(&mut self.categories);
+        for (index, name) in names.into_iter().enumerate() {
+            if self.signals.is_cancelled() {
+                return;
+            }
+            self.signals.begin_category(&name);
+            let mut totals = CategoryTotals::default();
+            self.size_and_apply(&mut totals, std::mem::take(&mut per_category[index]));
+            self.signals.end_category();
+            if self.signals.is_cancelled() {
+                return;
+            }
+            if !totals.items.is_empty() {
+                self.report.freed_bytes = self.report.freed_bytes.saturating_add(totals.bytes);
+                self.report.items_removed += totals.items.len();
+                self.report.categories.push(CleanCategoryReport {
+                    name,
+                    bytes: totals.bytes,
+                    item_count: totals.items.len(),
+                    items: totals.items,
+                });
+            }
+        }
+    }
+
+    /// Makes every path count once, in the most specific category:
+    /// - the same path from two rules goes to the more specific rule (the
+    ///   earlier one on a tie);
+    /// - a path inside another candidate is dropped unless its rule is more
+    ///   specific; then the outer candidate is split, keeping only its
+    ///   contents that no more specific rule claimed.
+    ///
+    /// Returns each category's paths, in the order its rules found them.
+    fn resolve_overlaps(&mut self) -> Vec<Vec<PathBuf>> {
+        let candidates = std::mem::take(&mut self.candidates);
+        let mut by_path: HashMap<&Path, usize> = HashMap::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            by_path
+                .entry(candidate.path.as_path())
+                .and_modify(|current| {
+                    if candidate.specificity > candidates[*current].specificity {
+                        *current = index;
+                    }
+                })
+                .or_insert(index);
+        }
+        let mut kept: Vec<usize> = by_path.values().copied().collect();
+        kept.sort_unstable();
+
+        let ancestors_of = |index: usize| {
+            candidates[index]
+                .path
+                .ancestors()
+                .skip(1)
+                .filter_map(|ancestor| by_path.get(ancestor).copied())
+        };
+        let dropped: HashSet<usize> = kept
+            .iter()
+            .copied()
+            .filter(|&index| {
+                ancestors_of(index)
+                    .any(|outer| candidates[outer].specificity >= candidates[index].specificity)
+            })
+            .collect();
+
+        // Each surviving nested candidate is a hole in its nearest surviving
+        // ancestor, which must then be split around it.
+        let mut holes: HashMap<usize, Vec<PathBuf>> = HashMap::new();
+        for &index in kept.iter().filter(|index| !dropped.contains(index)) {
+            if let Some(outer) = ancestors_of(index).find(|outer| !dropped.contains(outer)) {
+                holes
+                    .entry(outer)
+                    .or_default()
+                    .push(candidates[index].path.clone());
+            }
+        }
+
+        let mut per_category = vec![Vec::new(); self.categories.len()];
+        for &index in kept.iter().filter(|index| !dropped.contains(index)) {
+            let candidate = &candidates[index];
+            let out = &mut per_category[candidate.category];
+            match holes.get(&index) {
+                None => out.push(candidate.path.clone()),
+                Some(holes) => {
+                    self.split_around(&candidate.path, holes, &candidate.allowed_roots, out);
+                }
+            }
+        }
+        per_category
+    }
+
+    /// Lists the contents of `dir` except `holes` (paths inside it that a more
+    /// specific rule owns), descending only into folders that contain a hole.
+    /// Every listed path passes the same safety checks as any rule's path.
+    fn split_around(
+        &self,
+        dir: &Path,
+        holes: &[PathBuf],
+        allowed_roots: &[PathBuf],
+        out: &mut Vec<PathBuf>,
+    ) {
+        if !is_plain_dir(dir) {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let child = entry.path();
+            if holes.contains(&child) {
+                continue;
+            }
+            let inner: Vec<PathBuf> = holes
+                .iter()
+                .filter(|hole| hole.starts_with(&child))
+                .cloned()
+                .collect();
+            if !inner.is_empty() {
+                self.split_around(&child, &inner, allowed_roots, out);
+            } else if self.is_allowed(&child, allowed_roots) {
+                out.push(child);
+            }
         }
     }
 
@@ -999,9 +1136,11 @@ impl<'s> Cleaner<'s> {
         if !is_plain_dir(&path) {
             return;
         }
+        let target = path.components().count();
         let Ok(entries) = fs::read_dir(path) else {
             return;
         };
+        let outer = self.contents_target.replace(target);
         for entry in entries.flatten() {
             self.remove_path_with_roots(
                 totals,
@@ -1009,6 +1148,7 @@ impl<'s> Cleaner<'s> {
                 std::slice::from_ref(&allowed_root.to_path_buf()),
             );
         }
+        self.contents_target = outer;
     }
 
     fn remove_path(&mut self, totals: &mut CategoryTotals, path: PathBuf) {
@@ -1018,36 +1158,32 @@ impl<'s> Cleaner<'s> {
 
     fn remove_path_with_roots(
         &mut self,
-        totals: &mut CategoryTotals,
+        _totals: &mut CategoryTotals,
         path: PathBuf,
         allowed_roots: &[PathBuf],
     ) {
-        if self.signals.is_cancelled()
-            || !path.exists()
-            || self.is_whitelisted(&path)
-            || !is_safe_target(&path, allowed_roots)
-        {
+        if self.signals.is_cancelled() || !self.is_allowed(&path, allowed_roots) {
             return;
         }
-        if self.is_claimed(&path) {
-            return;
-        }
-        self.claimed.insert(path.clone());
-        totals.pending.push(path);
+        let specificity = self
+            .contents_target
+            .unwrap_or_else(|| path.components().count());
+        self.candidates.push(Candidate {
+            path,
+            category: self.categories.len().saturating_sub(1),
+            specificity,
+            allowed_roots: allowed_roots.to_vec(),
+        });
     }
 
-    /// Whether `path` or one of its ancestors was already listed by an earlier rule.
-    fn is_claimed(&self, path: &Path) -> bool {
-        !self.claimed.is_empty()
-            && path
-                .ancestors()
-                .any(|ancestor| self.claimed.contains(ancestor))
+    /// The safety checks every path must pass before it is listed.
+    fn is_allowed(&self, path: &Path, allowed_roots: &[PathBuf]) -> bool {
+        path.exists() && !self.is_whitelisted(path) && is_safe_target(path, allowed_roots)
     }
 
-    /// Sizes every pending path in parallel, then records it (dry run) or
-    /// deletes it. Deletion stays sequential and keeps the original order.
-    fn finish_category(&mut self, totals: &mut CategoryTotals) {
-        let pending = std::mem::take(&mut totals.pending);
+    /// Sizes the paths in parallel, then records each (dry run) or deletes it.
+    /// Deletion stays sequential and keeps the original order.
+    fn size_and_apply(&mut self, totals: &mut CategoryTotals, pending: Vec<PathBuf>) {
         if pending.is_empty() {
             return;
         }
@@ -1466,31 +1602,77 @@ mod tests {
     }
 
     #[test]
-    fn paths_under_a_claimed_path_are_listed_once() {
+    fn most_specific_category_wins_and_each_path_counts_once() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let home = directory.path().canonicalize().expect("canonical");
         let caches = home.join("Library/Caches");
-        let app = caches.join("app");
-        fs::create_dir_all(app.join("inner")).expect("create");
-        fs::write(app.join("inner/blob.bin"), [0_u8; 9]).expect("write");
+        for (path, size) in [
+            ("Google/Chrome/Default/cache.bin", 9),
+            ("Google/Update/update.bin", 4),
+            ("pip/wheel.bin", 7),
+            ("other/other.bin", 5),
+        ] {
+            let file = caches.join(path);
+            fs::create_dir_all(file.parent().expect("parent")).expect("create");
+            fs::write(&file, vec![0_u8; size]).expect("write");
+        }
 
         let never = AtomicBool::new(false);
         let signals = ScanSignals::new(&never, None);
         let mut cleaner = Cleaner::new(CleanOptions { dry_run: true }, &signals);
         cleaner.home = home.clone();
         cleaner.whitelist.clear();
-        cleaner.run_category("First", |cleaner, totals| {
-            cleaner.remove_contents_of_path(totals, caches.clone());
+        // Broad: everything in Library/Caches.
+        cleaner.run_category("Broad", |c, t| c.remove_contents_of_path(t, caches.clone()));
+        // Specific: a folder nested two levels inside a broad item.
+        cleaner.run_category("Browsers", |c, t| {
+            c.remove_contents_of_path(t, caches.join("Google/Chrome"));
         });
-        cleaner.run_category("Second", |cleaner, totals| {
-            cleaner.remove_contents_of_path(totals, app.clone());
+        cleaner.run_category("Developer", |c, t| {
+            c.remove_contents_of_path(t, caches.join("pip"));
         });
+        // Same rule again later: ties go to the earlier category.
+        cleaner.run_category("Broad again", |c, t| {
+            c.remove_contents_of_path(t, caches.clone());
+        });
+        // A path picked by name beats the broad listing of its parent...
+        cleaner.run_category("Named", |c, t| c.remove_path(t, caches.join("other")));
+        // ...and ties with listing that path's own contents, so it keeps them.
+        cleaner.run_category("Inside named", |c, t| {
+            c.remove_contents_of_path(t, caches.join("other"));
+        });
+        cleaner.finish();
 
         let report = cleaner.report;
-        assert_eq!(report.categories.len(), 1);
-        assert_eq!(report.categories[0].name, "First");
-        assert_eq!(report.freed_bytes, 9);
-        assert_eq!(report.items_removed, 1);
+        let by_name: HashMap<&str, Vec<(String, u64)>> = report
+            .categories
+            .iter()
+            .map(|category| {
+                let items = category
+                    .items
+                    .iter()
+                    .map(|item| {
+                        let relative = Path::new(&item.path)
+                            .strip_prefix(&caches)
+                            .expect("under caches");
+                        (relative.to_string_lossy().into_owned(), item.bytes)
+                    })
+                    .collect();
+                (category.name.as_str(), items)
+            })
+            .collect();
+
+        assert_eq!(by_name["Broad"], vec![("Google/Update".to_string(), 4)]);
+        assert_eq!(
+            by_name["Browsers"],
+            vec![("Google/Chrome/Default".to_string(), 9)]
+        );
+        assert_eq!(by_name["Developer"], vec![("pip/wheel.bin".to_string(), 7)]);
+        assert_eq!(by_name["Named"], vec![("other".to_string(), 5)]);
+        assert_eq!(by_name.len(), 4, "{:?}", by_name.keys());
+        assert_eq!(report.freed_bytes, 25);
+        assert_eq!(report.items_removed, 4);
+        assert_eq!(signals.categories_done(), 6);
     }
 
     #[test]

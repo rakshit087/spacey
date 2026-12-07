@@ -83,6 +83,10 @@ impl<'a> ScanSignals<'a> {
         self.emit(&current);
     }
 
+    pub fn categories_done(&self) -> usize {
+        self.categories_done.load(Ordering::Relaxed)
+    }
+
     pub fn end_category(&self) {
         self.categories_done.fetch_add(1, Ordering::Relaxed);
     }
