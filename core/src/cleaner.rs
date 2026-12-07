@@ -11,16 +11,18 @@
 //!   `ATTRIBUTION.md` and `LICENSE`.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     env, fs, io,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
+    sync::atomic::AtomicBool,
     time::{Duration, SystemTime},
 };
 
 use serde::Serialize;
 
 use crate::scan_config::{self, BaseDir, ScanRule};
+use crate::walker::{self, ScanProgress, ScanSignals};
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CleanOptions {
@@ -83,6 +85,9 @@ impl CleanReport {
 struct CategoryTotals {
     bytes: u64,
     items: Vec<CleanItem>,
+    /// Paths that passed every safety check, waiting to be sized (and, outside
+    /// a dry run, deleted) once the category's rules have all run.
+    pending: Vec<PathBuf>,
 }
 
 impl CategoryTotals {
@@ -95,14 +100,61 @@ impl CategoryTotals {
     }
 }
 
+/// Returned by [`scan`] when the caller's cancel flag was raised mid-scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cancelled;
+
+/// Optional hooks for [`scan`]: a cancel flag polled by the walker and a
+/// progress callback (category starts plus throttled byte totals). The
+/// callback may run on any scan thread, but never concurrently with itself.
+#[derive(Default, Clone, Copy)]
+pub struct ScanHooks<'a> {
+    pub cancel: Option<&'a AtomicBool>,
+    pub progress: Option<&'a (dyn Fn(&ScanProgress) + Sync)>,
+}
+
 pub fn run_clean() -> CleanReport {
     run_clean_with_options(CleanOptions::default())
 }
 
 pub fn run_clean_with_options(options: CleanOptions) -> CleanReport {
-    let mut cleaner = Cleaner::new(options);
+    let never = AtomicBool::new(false);
+    scan(
+        options,
+        ScanHooks {
+            cancel: Some(&never),
+            progress: None,
+        },
+    )
+    .unwrap_or_default()
+}
+
+/// Runs every rule for this platform. With `dry_run` nothing is deleted and the
+/// report lists what would be. Returns `Err(Cancelled)` if `hooks.cancel` was
+/// raised before the scan finished.
+pub fn scan(options: CleanOptions, hooks: ScanHooks<'_>) -> Result<CleanReport, Cancelled> {
+    let never = AtomicBool::new(false);
+    let signals = ScanSignals::new(hooks.cancel.unwrap_or(&never), hooks.progress);
+    let mut cleaner = Cleaner::new(options, &signals);
     cleaner.run();
-    cleaner.report
+    if signals.is_cancelled() {
+        return Err(Cancelled);
+    }
+    Ok(cleaner.report)
+}
+
+/// Whether `path` is one of `exclusions` or lies under one of them.
+fn is_excluded(path: &str, exclusions: &HashSet<String>) -> bool {
+    if exclusions.is_empty() {
+        return false;
+    }
+    if exclusions.contains(path) {
+        return true;
+    }
+    Path::new(path)
+        .ancestors()
+        .skip(1)
+        .any(|ancestor| exclusions.contains(ancestor.to_string_lossy().as_ref()))
 }
 
 /// Delete exactly the paths recorded in a previous scan (`scan`, typically the
@@ -131,7 +183,7 @@ pub fn apply_clean_with_progress(
         .categories
         .iter()
         .flat_map(|category| &category.items)
-        .filter(|item| !exclusions.contains(&item.path))
+        .filter(|item| !is_excluded(&item.path, exclusions))
         .count();
     let mut done = 0_usize;
     let mut freed = 0_u64;
@@ -141,7 +193,7 @@ pub fn apply_clean_with_progress(
         let mut items = Vec::new();
 
         for item in &category.items {
-            if exclusions.contains(&item.path) {
+            if is_excluded(&item.path, exclusions) {
                 continue;
             }
 
@@ -194,15 +246,25 @@ pub fn apply_clean_with_progress(
     report
 }
 
-struct Cleaner {
+const MACOS_CATEGORY_COUNT: usize = 9;
+const LINUX_CATEGORY_COUNT: usize = 5;
+
+struct Cleaner<'s> {
     home: PathBuf,
     options: CleanOptions,
     whitelist: Vec<PathBuf>,
     report: CleanReport,
+    signals: &'s ScanSignals<'s>,
+    /// Every path already listed by an earlier rule, so a path reached by two
+    /// rules (e.g. `~/Library/Caches/*` and `~/Library/Caches/pip/*`) is
+    /// counted once, in the first category that claims it.
+    claimed: HashSet<PathBuf>,
+    /// `pgrep` answers for this run; asking again within one scan is wasted work.
+    running: HashMap<String, bool>,
 }
 
-impl Cleaner {
-    fn new(options: CleanOptions) -> Self {
+impl<'s> Cleaner<'s> {
+    fn new(options: CleanOptions, signals: &'s ScanSignals<'s>) -> Self {
         let home = dirs::home_dir()
             .filter(|path| path.is_absolute() && path != Path::new("/"))
             .unwrap_or_default();
@@ -215,7 +277,19 @@ impl Cleaner {
             },
             options,
             whitelist,
+            signals,
+            claimed: HashSet::new(),
+            running: HashMap::new(),
         }
+    }
+
+    fn process_running(&mut self, name: &str) -> bool {
+        if let Some(running) = self.running.get(name) {
+            return *running;
+        }
+        let running = process_running(name);
+        self.running.insert(name.to_string(), running);
+        running
     }
 
     fn run(&mut self) {
@@ -227,10 +301,14 @@ impl Cleaner {
         }
 
         if cfg!(target_os = "macos") {
+            self.signals.set_categories_total(MACOS_CATEGORY_COUNT);
             self.run_macos();
         } else if cfg!(target_os = "linux") {
+            self.signals.set_categories_total(LINUX_CATEGORY_COUNT);
             self.run_linux();
         } else if cfg!(target_os = "windows") {
+            self.signals
+                .set_categories_total(scan_config::WINDOWS_CATEGORIES.len());
             self.run_windows();
         } else {
             self.report
@@ -290,7 +368,7 @@ impl Cleaner {
                 path,
                 processes,
             } => {
-                if processes.iter().any(|name| process_running(name)) {
+                if processes.iter().any(|name| self.process_running(name)) {
                     return;
                 }
                 let base_root = self.base_dir(base);
@@ -301,7 +379,7 @@ impl Cleaner {
                 path,
                 processes,
             } => {
-                if processes.iter().any(|name| process_running(name)) {
+                if processes.iter().any(|name| self.process_running(name)) {
                     return;
                 }
                 let base_root = self.base_dir(base);
@@ -357,8 +435,17 @@ impl Cleaner {
     }
 
     fn run_category(&mut self, name: &str, f: impl FnOnce(&mut Self, &mut CategoryTotals)) {
+        if self.signals.is_cancelled() {
+            return;
+        }
+        self.signals.begin_category(name);
         let mut totals = CategoryTotals::default();
         f(self, &mut totals);
+        self.finish_category(&mut totals);
+        self.signals.end_category();
+        if self.signals.is_cancelled() {
+            return;
+        }
         if !totals.items.is_empty() {
             self.report.freed_bytes = self.report.freed_bytes.saturating_add(totals.bytes);
             self.report.items_removed += totals.items.len();
@@ -386,7 +473,7 @@ impl Cleaner {
             self.clean_download_suffix(totals, suffix);
         }
 
-        if !process_running("Mail") {
+        if !self.process_running("Mail") {
             for path in scan_config::MACOS_MAIL_DOWNLOADS {
                 self.clean_old_files(totals, self.path(path), 30);
             }
@@ -428,13 +515,17 @@ impl Cleaner {
         }
 
         for browser in scan_config::LINUX_CHROMIUM_PROFILES {
-            if !browser.processes.iter().any(|name| process_running(name)) {
+            if !browser
+                .processes
+                .iter()
+                .any(|name| self.process_running(name))
+            {
                 for path in browser.paths {
                     self.clean_chromium_profiles(totals, path);
                 }
             }
         }
-        if !process_running("firefox") {
+        if !self.process_running("firefox") {
             self.clean_profile_cache2(totals, scan_config::LINUX_FIREFOX_PROFILES);
         }
     }
@@ -445,13 +536,17 @@ impl Cleaner {
         }
 
         for browser in scan_config::MACOS_CHROMIUM_PROFILES {
-            if !browser.processes.iter().any(|name| process_running(name)) {
+            if !browser
+                .processes
+                .iter()
+                .any(|name| self.process_running(name))
+            {
                 for path in browser.paths {
                     self.clean_chromium_profiles(totals, path);
                 }
             }
         }
-        if !process_running("Firefox") {
+        if !self.process_running("Firefox") {
             self.clean_profile_cache2(totals, scan_config::MACOS_FIREFOX_PROFILES);
         }
 
@@ -462,13 +557,13 @@ impl Cleaner {
 
     fn clean_cloud_and_office(&mut self, totals: &mut CategoryTotals) {
         for app in scan_config::MACOS_GUARDED_CLOUD_CACHES {
-            if !app.processes.iter().any(|name| process_running(name)) {
+            if !app.processes.iter().any(|name| self.process_running(name)) {
                 for path in app.paths {
                     self.clean_contents(totals, path);
                 }
             }
         }
-        if !process_running("Dropbox") {
+        if !self.process_running("Dropbox") {
             self.clean_children_with_prefix(
                 totals,
                 self.path(scan_config::MACOS_LIBRARY_CACHES_DIR),
@@ -708,7 +803,7 @@ impl Cleaner {
         versions_dir: &str,
         process_name: &str,
     ) {
-        if process_running(process_name) {
+        if self.process_running(process_name) {
             return;
         }
 
@@ -927,22 +1022,55 @@ impl Cleaner {
         path: PathBuf,
         allowed_roots: &[PathBuf],
     ) {
-        if !path.exists() || self.is_whitelisted(&path) || !is_safe_target(&path, allowed_roots) {
+        if self.signals.is_cancelled()
+            || !path.exists()
+            || self.is_whitelisted(&path)
+            || !is_safe_target(&path, allowed_roots)
+        {
             return;
         }
-
-        let size = path_size(&path).unwrap_or(0);
-        if self.options.dry_run {
-            totals.add(&path, size);
+        if self.is_claimed(&path) {
             return;
         }
+        self.claimed.insert(path.clone());
+        totals.pending.push(path);
+    }
 
-        match remove_existing_path(&path) {
-            Ok(()) => totals.add(&path, size),
-            Err(error) => self
-                .report
-                .warnings
-                .push(format!("Could not remove {}: {error}", path.display())),
+    /// Whether `path` or one of its ancestors was already listed by an earlier rule.
+    fn is_claimed(&self, path: &Path) -> bool {
+        !self.claimed.is_empty()
+            && path
+                .ancestors()
+                .any(|ancestor| self.claimed.contains(ancestor))
+    }
+
+    /// Sizes every pending path in parallel, then records it (dry run) or
+    /// deletes it. Deletion stays sequential and keeps the original order.
+    fn finish_category(&mut self, totals: &mut CategoryTotals) {
+        let pending = std::mem::take(&mut totals.pending);
+        if pending.is_empty() {
+            return;
+        }
+        let sizes = walker::sizes(&pending, self.signals);
+        if self.signals.is_cancelled() {
+            return;
+        }
+        for (path, size) in pending.into_iter().zip(sizes) {
+            if self.options.dry_run {
+                totals.add(&path, size);
+                continue;
+            }
+            // An earlier item in this category may have contained this one.
+            if fs::symlink_metadata(&path).is_err() {
+                continue;
+            }
+            match remove_existing_path(&path) {
+                Ok(()) => totals.add(&path, size),
+                Err(error) => self
+                    .report
+                    .warnings
+                    .push(format!("Could not remove {}: {error}", path.display())),
+            }
         }
     }
 
@@ -1177,6 +1305,9 @@ fn is_darwin_runtime_dir(path: &Path) -> bool {
 fn process_running(name: &str) -> bool {
     Command::new("pgrep")
         .args(["-x", name])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .map(|status| status.success())
         .unwrap_or(false)
@@ -1310,6 +1441,56 @@ mod tests {
 
         assert!(target.exists());
         assert_eq!(report.items_removed, 0);
+    }
+
+    #[test]
+    fn raised_cancel_flag_cancels_scan() {
+        let cancel = AtomicBool::new(true);
+        let result = scan(
+            CleanOptions { dry_run: true },
+            ScanHooks {
+                cancel: Some(&cancel),
+                progress: None,
+            },
+        );
+        assert_eq!(result.unwrap_err(), Cancelled);
+    }
+
+    #[test]
+    fn exclusions_cover_descendants_only() {
+        let exclusions = HashSet::from(["/a/b".to_string()]);
+        assert!(is_excluded("/a/b", &exclusions));
+        assert!(is_excluded("/a/b/c/d", &exclusions));
+        assert!(!is_excluded("/a/bc", &exclusions));
+        assert!(!is_excluded("/a", &exclusions));
+    }
+
+    #[test]
+    fn paths_under_a_claimed_path_are_listed_once() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let home = directory.path().canonicalize().expect("canonical");
+        let caches = home.join("Library/Caches");
+        let app = caches.join("app");
+        fs::create_dir_all(app.join("inner")).expect("create");
+        fs::write(app.join("inner/blob.bin"), [0_u8; 9]).expect("write");
+
+        let never = AtomicBool::new(false);
+        let signals = ScanSignals::new(&never, None);
+        let mut cleaner = Cleaner::new(CleanOptions { dry_run: true }, &signals);
+        cleaner.home = home.clone();
+        cleaner.whitelist.clear();
+        cleaner.run_category("First", |cleaner, totals| {
+            cleaner.remove_contents_of_path(totals, caches.clone());
+        });
+        cleaner.run_category("Second", |cleaner, totals| {
+            cleaner.remove_contents_of_path(totals, app.clone());
+        });
+
+        let report = cleaner.report;
+        assert_eq!(report.categories.len(), 1);
+        assert_eq!(report.categories[0].name, "First");
+        assert_eq!(report.freed_bytes, 9);
+        assert_eq!(report.items_removed, 1);
     }
 
     #[test]
