@@ -106,7 +106,7 @@ import json, os, datetime
 entry = {"signature": open(os.environ["SIG_FILE"]).read().strip(), "url": os.environ["URL"]}
 print(json.dumps({
     "version": os.environ["VERSION_NUMBER"],
-    "notes": "Spacey is now a native Mac app: faster, smaller, and it updates itself from here on.",
+    "notes": "Spacey is now a native Mac app. This is the last update through the old updater; Spacey updates itself from here on.",
     "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "platforms": {"darwin-aarch64": entry, "darwin-x86_64": entry},
 }, indent=2))' > "$DIST/latest.json"
