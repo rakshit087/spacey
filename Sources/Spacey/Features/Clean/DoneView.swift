@@ -6,7 +6,7 @@ struct DoneView: View {
     let orb: Namespace.ID
     let result: CleanResult
     @Environment(AppModel.self) private var model
-    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .matte
+    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .standard
     @Environment(\.reduceMotion) private var reduceMotion
     @State private var landed = false
 

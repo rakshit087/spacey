@@ -12,13 +12,13 @@ struct ProgressStage: View {
     let orb: Namespace.ID
     let kind: Kind
     @Environment(AppModel.self) private var model
-    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .matte
+    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .standard
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {
             Spacer(minLength: 0)
             VStack(spacing: Brand.Metrics.sectionSpacing) {
-                StyledOrb(phase: .working(fraction)) {
+                StyledOrb(phase: isScanning ? .scanning(fraction) : .cleaning(fraction), pulse: category.hashValue) {
                     if style.figureOnOrb { figure }
                 }
                 .orbGeometry(orb)

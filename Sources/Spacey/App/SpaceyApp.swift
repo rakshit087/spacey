@@ -73,7 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let accent = ProcessInfo.processInfo.environment["SPACEY_ACCENT"], AccentTheme(rawValue: accent) != nil {
             UserDefaults.standard.set(accent, forKey: AccentTheme.storageKey)
         }
-        // SPACEY_ORB=halo|matte|lens|gather picks the orb style (preview).
+        OrbRender.runIfAsked()
+        // SPACEY_ORB=glass|metal|noise picks the orb style (preview).
         if let orb = ProcessInfo.processInfo.environment["SPACEY_ORB"], OrbStyle(rawValue: orb) != nil {
             UserDefaults.standard.set(orb, forKey: OrbStyle.storageKey)
         }

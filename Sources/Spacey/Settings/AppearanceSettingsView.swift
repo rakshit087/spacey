@@ -7,7 +7,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(AccentTheme.storageKey) private var accent: AccentTheme = .spacey
     @AppStorage(AccentTheme.customKey) private var customHex = AccentTheme.defaultCustomHex
     @Environment(\.reduceMotion) private var reduceMotion
-    @AppStorage(OrbStyle.storageKey) private var orbStyle: OrbStyle = .matte
+    @AppStorage(OrbStyle.storageKey) private var orbStyle: OrbStyle = .standard
     @Namespace private var ring
 
     var body: some View {
