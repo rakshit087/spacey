@@ -73,8 +73,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let accent = ProcessInfo.processInfo.environment["SPACEY_ACCENT"], AccentTheme(rawValue: accent) != nil {
             UserDefaults.standard.set(accent, forKey: AccentTheme.storageKey)
         }
-        OrbRender.runIfAsked()
-        // SPACEY_ORB=noise|metal picks the orb style for this run only (OrbStyle.override).
         // Dev aid: SPACEY_CUSTOM_HEX=F5E27A sets the custom accent colour.
         if let hex = ProcessInfo.processInfo.environment["SPACEY_CUSTOM_HEX"].flatMap({ Int($0, radix: 16) }) {
             UserDefaults.standard.set(hex, forKey: AccentTheme.customKey)
