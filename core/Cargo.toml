@@ -1,0 +1,33 @@
+[package]
+name = "spacey-core"
+version = "0.2.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Cleaning engine of Spacey: Cleaner for Mac."
+publish = false
+
+[lib]
+name = "spacey_core"
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "spacey-clean"
+path = "src/bin/clean.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6.0"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+# Unwind (not abort) so the FFI boundary can catch panics and return {"error": ...}.
+panic = "unwind"
+strip = "debuginfo"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.191"
