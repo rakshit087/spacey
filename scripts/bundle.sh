@@ -53,8 +53,11 @@ ICON_DOC=Resources/Icon/Spacey.icon
 if [ -d "$ICON_DOC" ] && xcrun --find actool >/dev/null 2>&1; then
   xcrun actool "$ICON_DOC" --compile "$APP/Contents/Resources" --app-icon Spacey \
     --platform macosx --minimum-deployment-target 14.0 \
-    --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null
-else
+    --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null || true
+fi
+# actool can exit 0 yet write nothing (its errors go to the silenced plist): never ship without an icon.
+if [ ! -f "$APP/Contents/Resources/Spacey.icns" ]; then
+  echo "warning: no compiled icon; using Resources/Icon/icon.icns" >&2
   cp Resources/Icon/icon.icns "$APP/Contents/Resources/Spacey.icns"
 fi
 
