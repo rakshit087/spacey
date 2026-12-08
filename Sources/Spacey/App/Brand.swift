@@ -155,6 +155,10 @@ enum Brand {
             reduce ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.62)
         }
         static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.12) }
+        /// A window or pane changing size: no overshoot, so the edge never bounces.
+        static func resize(_ reduce: Bool) -> Animation {
+            reduce ? .easeInOut(duration: 0.18) : .smooth(duration: 0.25)
+        }
         static let fade = Animation.easeInOut(duration: 0.22)
         static let theme = Animation.easeInOut(duration: 0.35)
         /// Rolling counters.

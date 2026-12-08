@@ -8,6 +8,7 @@ struct SettingsView: View {
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
         var symbol: String { self == .general ? "gearshape" : "paintpalette" }
+        var height: CGFloat { self == .general ? Brand.Metrics.generalHeight : Brand.Metrics.appearanceHeight }
     }
 
     @State private var pane: Pane = ProcessInfo.processInfo.environment["SPACEY_SETTINGS"].flatMap(Pane.init) ?? .general
@@ -19,32 +20,41 @@ struct SettingsView: View {
             HStack(spacing: Brand.Metrics.settingsTabSpacing) {
                 ForEach(Pane.allCases) { item in
                     SettingsTab(pane: item, isSelected: pane == item, namespace: tabs) {
-                        withAnimation(Brand.Motion.spring(reduceMotion)) { pane = item }
+                        select(item)
                     }
                 }
             }
             .padding(.vertical, Brand.Metrics.barPaddingV)
+            // The highlight glides with a spring; the window resize below must not overshoot.
+            .animation(Brand.Motion.spring(reduceMotion), value: pane)
             Divider()
-            Group {
+            // Panes overlap while they cross-fade, so the window never holds both heights at once.
+            ZStack(alignment: .top) {
                 switch pane {
                 case .general:
-                    GeneralSettingsView().frame(height: Brand.Metrics.generalHeight)
+                    GeneralSettingsView().transition(.opacity)
                 case .appearance:
-                    AppearanceSettingsView().frame(height: Brand.Metrics.appearanceHeight)
+                    AppearanceSettingsView().transition(.opacity)
                 }
             }
-            .transition(.opacity)
+            .frame(height: pane.height, alignment: .top)
+            .clipped()
         }
         .frame(width: Brand.Metrics.settingsWidth)
         .navigationTitle(pane.title)
         // ⌘1 / ⌘2 switch panes, hidden buttons so they need no menu.
         .background {
             ForEach(Array(Pane.allCases.enumerated()), id: \.element) { index, item in
-                Button(item.title) { withAnimation(Brand.Motion.spring(reduceMotion)) { pane = item } }
+                Button(item.title) { select(item) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                     .hidden()
             }
         }
+    }
+
+    private func select(_ item: Pane) {
+        guard item != pane else { return }
+        withAnimation(Brand.Motion.resize(reduceMotion)) { pane = item }
     }
 }
 
