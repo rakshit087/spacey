@@ -51,13 +51,13 @@ enum AccentTheme: String, CaseIterable, Identifiable {
     }
 
     /// The accent as ink: text, symbols, strokes and bars drawn on the window background.
-    /// Presets already read on both backgrounds. A custom colour is darkened (light mode) or
-    /// lightened (dark mode) just enough to reach `Brand.Contrast.ink` against the background.
+    /// Each shade is darkened (light mode) or lightened (dark mode) just enough to reach
+    /// `Brand.Contrast.ink` against the background. Most presets already do; the dark indigo,
+    /// pink and graphite fills sit just under it, so their ink is a touch lighter than the fill.
     func ink(customHex: Int) -> NSColor {
-        guard self == .custom else { return nsColor(customHex: customHex) }
-        let base = NSColor(hex: customHex)
-        let light = base.adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.lightBackground)
-        let dark = base.adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.darkBackground)
+        let (lightBase, darkBase) = self == .custom ? (customHex, customHex) : shades
+        let light = NSColor(hex: lightBase).adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.lightBackground)
+        let dark = NSColor(hex: darkBase).adjusted(toContrast: Brand.Contrast.ink, against: Brand.Contrast.darkBackground)
         return NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }

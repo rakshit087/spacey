@@ -10,10 +10,13 @@ struct ReviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, Brand.Metrics.screenPadding)
-                .padding(.top, Brand.Metrics.sectionSpacing)
-                .padding(.bottom, Brand.Metrics.stackSpacing)
+            // Nothing found: no "0 bytes selected of 0 bytes" header over the empty state.
+            if !model.selection.categories.isEmpty {
+                header
+                    .padding(.horizontal, Brand.Metrics.screenPadding)
+                    .padding(.top, Brand.Metrics.sectionSpacing)
+                    .padding(.bottom, Brand.Metrics.stackSpacing)
+            }
             if model.selection.categories.isEmpty {
                 ContentUnavailableView("Nothing to clean", systemImage: "checkmark.circle",
                                        description: Text("Your Mac is already tidy."))
@@ -70,7 +73,9 @@ struct ReviewView: View {
                     }
                 }
             }
-            .frame(maxWidth: Brand.Metrics.contentMaxWidth)
+            // Rows carry their own inset, so the list is that much wider than the header and their
+            // checkboxes and sizes line up with its edges at any window width.
+            .frame(maxWidth: Brand.Metrics.contentMaxWidth + 2 * Brand.Metrics.rowPaddingH)
             .padding(.horizontal, Brand.Metrics.screenPadding - Brand.Metrics.rowPaddingH)
             .padding(.bottom, Brand.Metrics.stackSpacing)
             .frame(maxWidth: .infinity)
@@ -87,10 +92,11 @@ struct ReviewView: View {
                 WarningsButton(warnings: warnings)
             }
             Spacer()
-            Button("Cancel") { model.cancel() }
+            let nothingFound = selection.categories.isEmpty
+            Button(nothingFound ? "Done" : "Cancel") { model.cancel() }
                 .secondaryAction()
                 .keyboardShortcut(.cancelAction)
-                .help("Leave without cleaning (Esc)")
+                .help(nothingFound ? "Back to the start (Esc)" : "Leave without cleaning (Esc)")
             Button {
                 model.clean()
             } label: {
@@ -100,10 +106,11 @@ struct ReviewView: View {
                     .animation(Brand.Motion.counter, value: selection.selectedBytes)
             }
             .primaryAction()
-            .keyboardShortcut(.defaultAction)
+            // ⌘↩ only (Clean ▸ Clean Selected), never a bare Return: every item starts ticked, so
+            // one stray Return would delete the lot before it was reviewed.
             .disabled(selection.isEmpty)
             .orbGeometry(orb)
-            .help("Delete the selected items (Return)")
+            .help("Delete the selected items (⌘↩)")
             .accessibilityHint("Deletes \(Fmt.items(selection.selectedItems)).")
         }
         .padding(.horizontal, Brand.Metrics.barPaddingH)
@@ -198,6 +205,7 @@ private struct CategoryRow: View {
             .buttonStyle(PressDimButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(category.name), \(Fmt.bytes(selected)) of \(Fmt.bytes(category.bytes)), \(Fmt.items(category.items.count))")
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityHint(isExpanded ? "Hides its items" : "Shows its items")
         }
         .padding(.horizontal, Brand.Metrics.rowPaddingH)
@@ -258,7 +266,7 @@ private struct ItemRow: View {
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
             .help("Show in Finder")
-            .accessibilityLabel("Show in Finder")
+            .accessibilityLabel("Show \(Fmt.name(ofPath: item.path)) in Finder")
 
             Text(Fmt.bytes(item.bytes))
                 .font(Brand.Typography.sizeSmall)

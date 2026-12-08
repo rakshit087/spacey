@@ -89,7 +89,7 @@ enum Brand {
         static let primaryPressScale: CGFloat = 0.97
         /// Review rows.
         static let rowHeight: CGFloat = 40
-        static let itemRowHeight: CGFloat = 30
+        static let itemRowHeight: CGFloat = 34
         static let rowPaddingH: CGFloat = 10
         static let rowRadius: CGFloat = 8
         static let rowSpacing: CGFloat = 2
@@ -213,7 +213,8 @@ extension NSColor {
 
     var hexValue: Int {
         guard let c = usingColorSpace(.sRGB) else { return 0 }
-        return (Int(round(c.redComponent * 255)) << 16) | (Int(round(c.greenComponent * 255)) << 8)
-            | Int(round(c.blueComponent * 255))
+        // A Display P3 pick can land outside 0...1 in sRGB; clamp so no channel spills into the next.
+        func channel(_ v: CGFloat) -> Int { Int(round(min(1, max(0, v)) * 255)) }
+        return (channel(c.redComponent) << 16) | (channel(c.greenComponent) << 8) | channel(c.blueComponent)
     }
 }

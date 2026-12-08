@@ -44,6 +44,8 @@ final class AppModel {
     var errorMessage: String?
 
     private var task: Task<Void, Never>?
+    /// Bumped on every scan and clean; progress from an older run is dropped.
+    private var run = 0
 
     init(backend: any CleanerBackend) {
         self.backend = backend
@@ -80,16 +82,17 @@ final class AppModel {
         errorMessage = nil
         report = nil
         phase = .scanning(nil)
-        let backend = backend
+        run += 1
+        let backend = backend, run = run
         task = Task {
             do {
                 let report = try await backend.scan { progress in
                     Task { @MainActor in
-                        guard case .scanning = self.phase else { return }
+                        guard run == self.run, case .scanning = self.phase else { return }
                         self.phase = .scanning(progress)
                     }
                 }
-                guard case .scanning = phase else { return }
+                guard run == self.run, case .scanning = phase else { return }
                 self.report = report
                 selection = ReviewSelection(categories: report.categories.filter { !$0.items.isEmpty })
                 expanded = []
@@ -97,7 +100,7 @@ final class AppModel {
             } catch let error as CleanerError where error.isCancelled {
                 // Cancelled: `cancel()` already went back to idle.
             } catch {
-                guard case .scanning = phase else { return }
+                guard run == self.run, case .scanning = phase else { return }
                 errorMessage = error.localizedDescription
                 phase = .idle
             }
@@ -124,12 +127,13 @@ final class AppModel {
         guard phase == .review, !selection.isEmpty else { return }
         let excluded = selection.excludedPaths
         phase = .cleaning(nil)
-        let backend = backend
+        run += 1
+        let backend = backend, run = run
         task = Task {
             do {
                 let result = try await backend.clean(excluding: excluded) { progress in
                     Task { @MainActor in
-                        guard case .cleaning = self.phase else { return }
+                        guard run == self.run, case .cleaning = self.phase else { return }
                         self.phase = .cleaning(progress)
                     }
                 }

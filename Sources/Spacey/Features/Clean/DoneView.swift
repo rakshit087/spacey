@@ -50,6 +50,10 @@ struct DoneView: View {
             Spacer(minLength: 0)
         }
         .padding(Brand.Metrics.screenPadding)
+        // Esc leaves too, like Cancel everywhere else in the flow.
+        .background {
+            Button("Back") { model.finish() }.keyboardShortcut(.cancelAction).hidden()
+        }
         .task {
             if !reduceMotion { try? await Task.sleep(for: Brand.Motion.landDelay) }
             withAnimation(Brand.Motion.land(reduceMotion)) { landed = true }

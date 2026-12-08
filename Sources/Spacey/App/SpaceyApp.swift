@@ -37,11 +37,13 @@ struct SpaceyApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(model.phase.isBusy)
+                // Clean and Cancel act on what the Clean screen shows, so never from Activity:
+                // ⌘↩ there would delete a selection nobody can see.
                 Button("Clean Selected") { model.clean() }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.phase != .review || model.selection.isEmpty)
+                    .disabled(model.screen != .clean || model.phase != .review || model.selection.isEmpty)
                 Button("Cancel") { model.cancel() }
-                    .disabled(!(model.phase == .review || isScanning))
+                    .disabled(model.screen != .clean || !(model.phase == .review || isScanning))
             }
         }
 

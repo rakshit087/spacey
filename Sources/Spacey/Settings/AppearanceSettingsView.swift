@@ -23,6 +23,8 @@ struct AppearanceSettingsView: View {
                         CustomSwatch(isSelected: accent == .custom, ring: ring, hex: $customHex) { pick(.custom) }
                     }
                     .frame(height: Brand.Metrics.swatchRing)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Accent colour")
                 }
             } footer: {
                 Text("Spacey follows your Mac’s light or dark appearance.")
@@ -101,7 +103,7 @@ private struct CustomSwatch: View {
         HStack(spacing: Brand.Metrics.tightSpacing) {
             Swatch(fill: AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
                                                        center: .center)),
-                   title: "Custom", isSelected: isSelected, ring: ring, action: select)
+                   title: "Custom colour", isSelected: isSelected, ring: ring, action: select)
             if isSelected {
                 ColorPicker("Custom colour", selection: colorBinding, supportsOpacity: false)
                     .labelsHidden()
@@ -118,5 +120,6 @@ private struct CustomSwatch: View {
 }
 
 #Preview {
-    AppearanceSettingsView().themed().frame(width: 460, height: 220)
+    AppearanceSettingsView().themed()
+        .frame(width: Brand.Metrics.settingsWidth, height: Brand.Metrics.appearanceHeight)
 }

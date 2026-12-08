@@ -27,7 +27,7 @@ struct IdleView: View {
                 }
             }
             .font(.callout.monospacedDigit())
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .contentTransition(.numericText())
             if let error = model.errorMessage {
                 QuietMessage(text: error)

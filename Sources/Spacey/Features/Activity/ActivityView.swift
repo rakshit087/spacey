@@ -16,8 +16,11 @@ struct ActivityView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Brand.Metrics.sectionSpacing) {
                         cards(state)
-                        HistoryChart(history: state.history)
-                        RecentCleans(history: state.history)
+                        // Old history can be trimmed while the totals live on: no empty chart or list then.
+                        if !state.history.isEmpty {
+                            HistoryChart(history: state.history)
+                            RecentCleans(history: state.history)
+                        }
                     }
                     .frame(maxWidth: Brand.Metrics.contentMaxWidth)
                     .padding(Brand.Metrics.screenPadding)
@@ -33,9 +36,9 @@ struct ActivityView: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: Brand.Metrics.cardMinWidth), spacing: Brand.Metrics.stackSpacing),
                                          count: 3),
                          spacing: Brand.Metrics.stackSpacing) {
-            StatCard(symbol: "externaldrive", title: "Freed in all", value: Fmt.bytes(state.lifetimeBytes))
+            StatCard(symbol: "externaldrive", title: "Total freed", value: Fmt.bytes(state.lifetimeBytes))
             StatCard(symbol: "sparkles", title: "Cleans", value: state.totalCleans.formatted())
-            StatCard(symbol: "divide", title: "Per clean", value: Fmt.bytes(average))
+            StatCard(symbol: "chart.bar.xaxis", title: "Average per clean", value: Fmt.bytes(average))
         }
     }
 }
@@ -96,7 +99,7 @@ private struct HistoryChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Metrics.stackSpacing) {
-            Text("Last 12 weeks").font(.headline)
+            Text("Freed per week").font(.headline)
             Chart(weeks) { week in
                 BarMark(x: .value("Week", week.start, unit: .weekOfYear),
                         y: .value("Freed", Double(week.bytes)))
@@ -109,7 +112,7 @@ private struct HistoryChart: View {
                 AxisMarks(values: .automatic(desiredCount: 3)) { value in
                     AxisGridLine()
                     AxisValueLabel {
-                        if let bytes = value.as(Double.self) { Text(bytes <= 0 ? "0" : Fmt.bytes(UInt64(bytes))) }
+                        if let bytes = value.as(Double.self) { Text(bytes <= 0 ? "0" : Self.axisLabel(UInt64(bytes))) }
                     }
                 }
             }
@@ -119,9 +122,16 @@ private struct HistoryChart: View {
                 }
             }
             .frame(height: Brand.Metrics.chartHeight)
+            .accessibilityLabel("Space freed per week, last \(Self.weeks) weeks")
+            .padding(Brand.Metrics.cardPadding)
+            .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.Metrics.cornerRadius, style: .continuous))
         }
-        .padding(Brand.Metrics.cardPadding)
-        .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.Metrics.cornerRadius, style: .continuous))
+    }
+
+    /// "5 GB", not "5.00 GB": axis ticks are round numbers.
+    private static func axisLabel(_ bytes: UInt64) -> String {
+        let parts = Fmt.byteParts(bytes, unitOf: bytes)
+        return "\(parts.number) \(parts.unit)"
     }
 }
 

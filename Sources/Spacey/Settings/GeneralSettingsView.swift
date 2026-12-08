@@ -50,9 +50,13 @@ struct GeneralSettingsView: View {
             loginError = "Could not change the login item: \(error.localizedDescription)"
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        // register() can succeed yet leave the item waiting for the person's approval.
+        if enabled, SMAppService.mainApp.status == .requiresApproval {
+            loginError = "Allow Spacey in System Settings > General > Login Items."
+        }
     }
 }
 
 #Preview {
-    GeneralSettingsView().frame(width: 460, height: 200)
+    GeneralSettingsView().frame(width: Brand.Metrics.settingsWidth, height: Brand.Metrics.generalHeight)
 }
