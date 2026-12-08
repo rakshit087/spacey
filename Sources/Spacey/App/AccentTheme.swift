@@ -5,7 +5,7 @@ import SwiftUI
 /// for white text on a prominent button (at least 3.5:1); a custom colour is used as picked,
 /// with dark text on it when white would not read.
 enum AccentTheme: String, CaseIterable, Identifiable {
-    case spacey, blue, indigo, pink, orange, teal, graphite, custom
+    case spacey, blue, indigo, pink, orange, graphite, custom
 
     var id: String { rawValue }
     static let presets: [AccentTheme] = allCases.filter { $0 != .custom }
@@ -27,12 +27,11 @@ enum AccentTheme: String, CaseIterable, Identifiable {
     /// Light-mode and dark-mode shades.
     private var shades: (light: Int, dark: Int) {
         switch self {
-        case .spacey: (0x4E7A3B, 0x56833C)
+        case .spacey: (0x0B7A86, 0x0E8390)
         case .blue: (0x0A63CE, 0x1A73E8)
         case .indigo: (0x4C47C4, 0x5E5CE6)
         case .pink: (0xC21E5E, 0xD12F6E)
         case .orange: (0xB9530A, 0xC9600F)
-        case .teal: (0x0E767A, 0x138388)
         case .graphite: (0x5A5E66, 0x6B7079)
         case .custom: (Self.defaultCustomHex, Self.defaultCustomHex)
         }
