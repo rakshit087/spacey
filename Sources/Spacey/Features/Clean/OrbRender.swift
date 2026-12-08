@@ -3,16 +3,12 @@ import SwiftUI
 
 // Dev aid (orb preview): SPACEY_RENDER_ORBS=<dir> draws every orb style in idle, scanning and
 // done, light and dark, to PNG contact sheets, then quits. Works without a visible screen.
-// System Liquid Glass is not drawn offscreen, so Glass shows its macOS 14–15 look here.
 
 enum OrbRender {
     /// Accent candidates shown on the accents sheet: name and hex.
     static let accents: [(String, Int)] = [
         ("Spacey", 0x4E7A3B), ("Ultramarine", 0x3D4FD6), ("Lagoon", 0x0B7A86), ("Iris", 0x6A4FD0),
     ]
-
-    /// True while drawing dev renders.
-    static let active = ProcessInfo.processInfo.environment["SPACEY_RENDER_ORBS"] != nil
 
     @MainActor
     static func runIfAsked() {

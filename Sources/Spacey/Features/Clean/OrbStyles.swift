@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-// Orb directions under test: Glass, Liquid metal and Noise. Temporary: Settings › Appearance ›
+// Orb directions under test: Noise (default) and Liquid metal. Temporary: Settings › Appearance ›
 // Orb style picks one so it can be chosen in the running app.
 
-/// The orb direction. `SPACEY_ORB=glass|metal|noise` overrides it for one run.
+/// The orb direction. `SPACEY_ORB=noise|metal` overrides it for one run.
 enum OrbStyle: String, CaseIterable, Identifiable {
-    case glass, metal, noise
+    case noise, metal
     var id: String { rawValue }
     static let storageKey = "orbStyle"
     static let standard = OrbStyle.noise
@@ -17,13 +17,12 @@ enum OrbStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .glass: "Glass"
         case .metal: "Liquid metal"
         case .noise: "Noise"
         }
     }
 
-    /// Noise keeps the figure on its calm centre; Glass and Liquid metal put it under the orb.
+    /// Noise keeps the figure on its calm centre; Liquid metal puts it under the orb.
     var figureOnOrb: Bool { self == .noise }
 
     /// Frame cap. Noise runs at film rate (24 fps) so its grain reads as film, not fizz.
@@ -78,7 +77,6 @@ struct StyledOrb<Label: View>: View {
                                  sincePulse: reduceMotion ? .infinity : now - pulseDate.timeIntervalSinceReferenceDate)
             ZStack {
                 switch style {
-                case .glass: GlassOrb(i: input)
                 case .metal: MetalOrb(i: input)
                 case .noise: NoiseOrb(i: input)
                 }
@@ -92,8 +90,6 @@ struct StyledOrb<Label: View>: View {
             .transition(.opacity)
         }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
-        // ImageRenderer cannot draw system glass, so dev renders show the macOS 14–15 look.
-        .overlay { if style == .glass && !OrbRender.active { SystemGlass().scaleEffect(1 + 0.02 * hover).clipShape(Circle().inset(by: 1.5)) } }
         .overlay { label.foregroundStyle(.white).shadow(color: .black.opacity(style == .noise ? 0 : 0.25), radius: 4) }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
         .animation(Brand.Motion.theme, value: style)
@@ -102,25 +98,11 @@ struct StyledOrb<Label: View>: View {
     }
 }
 
-/// macOS 26: the system's clear Liquid Glass over the drawn sphere, so its edge lenses the
-/// living field. It sits outside the orb's Metal layer, which glass cannot render into.
-/// Clipped just inside the rim: the system glass edge picks up the accent as a coloured line,
-/// and only the drawn neutral rim may show at the edge.
-private struct SystemGlass: View {
-    var body: some View {
-        if #available(macOS 26, *) {
-            Circle().fill(.clear)
-                .glassEffect(.clear, in: Circle())
-                .allowsHitTesting(false)
-        }
-    }
-}
-
 // MARK: - Palette
 
 /// One accent in, a small analogous palette out. Hues move one way only, and only lighter.
 struct OrbColors {
-    let accent, deep, light, cool, mist, ink, shadow: Color
+    let accent, deep, light, cool, shadow: Color
     let hue, saturation, brightness: CGFloat
     let dark: Bool
 
@@ -134,8 +116,6 @@ struct OrbColors {
         deep = Self.hsb(h, s, b, 0, 1, 0.8)
         light = Self.hsb(h, s, b, 0.035, 0.72, 1.55)
         cool = Self.hsb(h, s, b, 0.08, 0.8, 1.3)
-        mist = Self.hsb(h, s, b, 0.03, 0.42, 1.85)
-        ink = dark ? Self.hsb(h, s, b, 0, 0.85, 1.45) : Self.hsb(h, s, b, 0, 1, 0.95)
         shadow = Self.hsb(h, s, b, 0, 1.1, 0.3)
     }
 
@@ -271,75 +251,7 @@ private struct ProgressStroke: View {
     }
 }
 
-// MARK: - 1 · Glass: a clear sphere over a living field
-
-/// A polished glass marble on the window. Behind it a slow accent field; inside, that field
-/// magnified and turned over, as a real sphere shows it. On macOS 26 the system Liquid Glass
-/// gives the edge its lensing; before that a refraction band and rim stand in. Light: one
-/// window reflection upper left, a caustic lower right. Nothing outside the disc: no shadow,
-/// no field around it. Progress runs as a bright arc in the rim.
-private struct GlassOrb: View {
-    let i: OrbFrame
-
-    var body: some View {
-        let p = i.p
-        let speed = i.phase.isWorking ? 1.6 : 0.7
-        sphere(p, speed: speed)
-            .scaleEffect(1 + 0.02 * i.hover)
-            .frame(width: 2 * R, height: 2 * R)
-    }
-
-    private func sphere(_ p: OrbColors, speed: Double) -> some View {
-        ZStack {
-            // Inside: the field, magnified and turned over, a little lighter than the field
-            // outside because a clear sphere gathers light.
-            Flow(p: p, t: i.t, speed: speed, colors: [
-                p.light, p.accent, p.cool,
-                p.accent, p.deep, p.accent,
-                p.cool, p.accent, p.light,
-            ])
-            .frame(width: R * 2.7, height: R * 2.7)
-            .blur(radius: 10)
-            .scaleEffect(1.25)
-            .rotationEffect(.degrees(180))
-            .frame(width: 2 * R, height: 2 * R)
-            // Refraction band: near the edge the sphere bends the view away, so it reads denser.
-            Circle().strokeBorder(p.shadow.opacity(p.dark ? 0.55 : 0.4), lineWidth: R * 0.22).blur(radius: R * 0.12)
-            // Light leaving the far side: a soft crescent inside the lower rim.
-            Circle().inset(by: R * 0.06).trim(from: 0.12, to: 0.38)
-                .stroke(p.mist.opacity(0.7), style: StrokeStyle(lineWidth: R * 0.16, lineCap: .round))
-                .blur(radius: R * 0.09)
-            // Specular: a thin bright crescent along the upper-left rim, and one small
-            // window reflection near it. Sharp but small, no gloss blob.
-            Circle().inset(by: R * 0.07).trim(from: 0.56, to: 0.74)
-                .stroke(.white.opacity(0.55), style: StrokeStyle(lineWidth: R * 0.05, lineCap: .round))
-                .blur(radius: 1.6)
-            Ellipse().fill(.white.opacity(0.8))
-                .frame(width: R * 0.2, height: R * 0.1)
-                .rotationEffect(.degrees(-40))
-                .offset(x: -R * 0.48, y: -R * 0.5)
-                .blur(radius: 0.8)
-            // Thin rim: bright at top left and lower right, where the edge faces the light.
-            Circle().strokeBorder(AngularGradient(stops: [
-                .init(color: .white.opacity(0.8), location: 0),
-                .init(color: .white.opacity(0.05), location: 0.22),
-                .init(color: .white.opacity(0.4), location: 0.5),
-                .init(color: .white.opacity(0.05), location: 0.78),
-                .init(color: .white.opacity(0.8), location: 1),
-            ], center: .center, angle: .degrees(-135)), lineWidth: 0.75)
-            if i.phase.isWorking {
-                Circle().inset(by: 2.5).trim(from: 0, to: i.phase.progress)
-                    .stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.4), value: i.phase.progress)
-            }
-        }
-        .frame(width: 2 * R, height: 2 * R)
-        .clipShape(Circle())
-    }
-}
-
-// MARK: - 2 · Liquid metal: a slow chrome blob tinted by the accent
+// MARK: - Liquid metal: a slow chrome blob tinted by the accent
 
 /// Outline of the liquid: a circle whose radius wobbles with three slow waves, plus a fast
 /// decaying ripple after each finished category.
@@ -389,12 +301,13 @@ private struct MetalOrb: View {
                 Circle().inset(by: R * 0.12).trim(from: 0.6, to: 0.7)
                     .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: R * 0.07, lineCap: .round))
                     .blur(radius: 1)
-                if i.phase.isWorking { ProgressStroke(progress: i.phase.progress) }
             }
             .frame(width: 2 * R, height: 2 * R)
             .clipShape(shape)
             .scaleEffect(scale * (1 + 0.015 * i.hover))
             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: scale)
+            // Outside the blob's clip (its wobble would hide it) but inside the orb's circle.
+            if i.phase.isWorking { ProgressStroke(progress: i.phase.progress) }
         }
         .frame(width: 2 * R, height: 2 * R)
     }
@@ -434,7 +347,7 @@ private struct MetalOrb: View {
     }
 }
 
-// MARK: - 3 · Noise: a calm, tactile disc of living grain
+// MARK: - Noise: a calm, tactile disc of living grain
 
 /// A matte disc: the accent's deep shade, a slow aurora under the surface, a soft flowing
 /// value-noise field, and film grain that moves at 24 fps over a fixed fine dither. A faint
