@@ -6,8 +6,8 @@
   <p><a href="https://rakshit087.github.io/spacey/">Website</a> · <a href="https://github.com/rakshit087/spacey/releases/latest">Download</a> · <a href="#install">Homebrew</a></p>
 
   <p>
-    <a href="https://github.com/rakshit087/spacey/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rakshit087/spacey?sort=semver&color=4E7A3B"></a>
-    <a href="https://github.com/rakshit087/spacey/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/rakshit087/spacey/total?color=4E7A3B"></a>
+    <a href="https://github.com/rakshit087/spacey/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rakshit087/spacey?sort=semver&color=0B7A86"></a>
+    <a href="https://github.com/rakshit087/spacey/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/rakshit087/spacey/total?color=0B7A86"></a>
     <a href="https://github.com/rakshit087/spacey/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/rakshit087/spacey/actions/workflows/ci.yml/badge.svg"></a>
     <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
     <a href="#install"><img alt="Homebrew" src="https://img.shields.io/badge/brew-rakshit087%2Ftap%2Fspacey-FBB040?logo=homebrew&logoColor=white"></a>
