@@ -43,7 +43,7 @@ struct AppearanceSettingsView: View {
                     CheckBox(mark: .on)
                     CheckBox(mark: .mixed)
                     Spacer()
-                    Button("Clean 4.2 GB") {}.primaryAction().allowsHitTesting(false)
+                    Button("Clean 4.20 GB") {}.primaryAction().allowsHitTesting(false)
                 }
                 .accessibilityHidden(true)
             }

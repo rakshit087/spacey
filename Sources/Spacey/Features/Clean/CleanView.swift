@@ -71,7 +71,8 @@ struct ByteFigure: View {
     @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
-        let parts = unitOf.map { Fmt.byteParts(bytes, unitOf: $0) } ?? Fmt.byteParts(bytes)
+        // Counting up: a plain "0" to start, then the same precision as every other size ("23.60").
+        let parts = unitOf.map { Fmt.byteParts(bytes, unitOf: $0, zeroPads: bytes > 0) } ?? Fmt.byteParts(bytes)
         HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
             Text(parts.number)
                 .font(numberFont)

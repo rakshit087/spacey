@@ -16,7 +16,9 @@ public enum Fmt {
 
     /// `value` split like `byteParts`, but in the unit `reference` would use: a figure that
     /// counts up to `reference` keeps one unit ("0 GB" … "4.2 GB") instead of "0 bytes".
-    public static func byteParts(_ value: UInt64, unitOf reference: UInt64) -> (number: String, unit: String) {
+    /// `zeroPads` keeps the usual two decimals ("4.20"), to match sizes shown elsewhere.
+    public static func byteParts(_ value: UInt64, unitOf reference: UInt64,
+                                 zeroPads: Bool = false) -> (number: String, unit: String) {
         let units: ByteCountFormatter.Units
         switch reference {
         case 1_000_000_000_000...: units = .useTB
@@ -28,8 +30,8 @@ public enum Fmt {
         let count = formatter(count: true, unit: false), unit = formatter(count: false, unit: true)
         count.allowedUnits = units
         unit.allowedUnits = units
-        count.zeroPadsFractionDigits = false
-        return (count.string(fromByteCount: clamp(value)), unit.string(fromByteCount: clamp(max(value, 1))))
+        count.zeroPadsFractionDigits = zeroPads
+        return (count.string(fromByteCount: clamp(value)), unit.string(fromByteCount: clamp(max(value, 2))))
     }
 
     /// Home folder shown as "~", e.g. "~/Library/Caches/Homebrew".

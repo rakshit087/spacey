@@ -11,6 +11,7 @@ struct SpaceyApp: App {
             ContentView()
                 .environment(model)
                 .themed()
+                .task { appDelegate.model = model }
                 .frame(minWidth: Brand.Metrics.windowMin.width, minHeight: Brand.Metrics.windowMin.height)
         }
         .defaultSize(width: Brand.Metrics.windowIdeal.width, height: Brand.Metrics.windowIdeal.height)
@@ -20,14 +21,7 @@ struct SpaceyApp: App {
                 CheckForUpdatesButton()
             }
             CommandGroup(replacing: .newItem) {}
-            // ⌘1 / ⌘2 switch screens.
-            CommandGroup(after: .sidebar) {
-                ForEach(Array(Screen.allCases.enumerated()), id: \.element) { index, screen in
-                    Button(screen.title) { model.screen = screen }
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                }
-                Divider()
-            }
+            ScreenCommands()
             CommandMenu("Clean") {
                 Button(model.phase == .review ? "Scan Again" : "Scan") {
                     model.screen = .clean
@@ -59,7 +53,44 @@ struct SpaceyApp: App {
     }
 }
 
+/// ⌘1 / ⌘2 switch screens, only while the main window is focused: in Settings the same keys
+/// switch its panes, and the menu would otherwise take them first.
+private struct ScreenCommands: Commands {
+    @FocusedValue(\.screen) private var screen
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            ForEach(Array(Screen.allCases.enumerated()), id: \.element) { index, item in
+                Button(item.title) { screen?.wrappedValue = item }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                    .disabled(screen == nil)
+            }
+            Divider()
+        }
+    }
+}
+
+extension FocusedValues {
+    /// The main window's screen, published while that window is focused.
+    @Entry var screen: Binding<Screen>?
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// For quitting: a clean in progress finishes first.
+    weak var model: AppModel?
+
+    /// ⌘Q while cleaning waits for the clean to end: the core saves history and lifetime
+    /// stats only once it finishes, so quitting mid-way would lose them for files already gone.
+    @MainActor
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, case .cleaning = model.phase else { return .terminateNow }
+        Task { @MainActor in
+            while case .cleaning = model.phase { try? await Task.sleep(for: .milliseconds(100)) }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Running from `swift run` has no bundle; make sure we still get a Dock icon and focus.
         NSApp.setActivationPolicy(.regular)

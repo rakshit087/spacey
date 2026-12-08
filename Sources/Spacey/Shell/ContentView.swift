@@ -23,6 +23,7 @@ struct ContentView: View {
         .environment(\.orbVisible, orbVisible)
         .background { WindowVisibilityReader { orbVisible = $0 } }
         .navigationTitle("Spacey")
+        .focusedSceneValue(\.screen, $model.screen)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Screen", selection: $model.screen) {

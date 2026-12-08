@@ -12,10 +12,14 @@ struct IdleView: View {
             VStack(spacing: Brand.Metrics.tightSpacing) {
                 Text("Make some space")
                     .font(.title2.weight(.semibold))
-                Text("Spacey finds caches, logs and other files that are safe to remove.\nYou review everything before anything is deleted.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                // Two sentences, two lines; each wraps on its own at large text sizes.
+                Group {
+                    Text("Spacey finds caches, logs and other files that are safe to remove.")
+                    Text("You review everything before anything is deleted.")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             }
             ScanOrb(orb: orb) { model.scan() }
                 .padding(.vertical, Brand.Metrics.stackSpacing)

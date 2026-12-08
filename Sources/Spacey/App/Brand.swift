@@ -80,7 +80,7 @@ enum Brand {
         static let orbHoverScale: CGFloat = 1.03
         static let orbPressScale: CGFloat = 0.96
         /// Bottom action bar.
-        static let barPaddingH: CGFloat = 20
+        static let barPaddingH: CGFloat = 24
         static let barPaddingV: CGFloat = 12
         static let barSpacing: CGFloat = 10
         /// Primary (accent capsule) button.

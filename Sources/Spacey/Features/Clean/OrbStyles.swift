@@ -90,7 +90,8 @@ struct StyledOrb<Label: View>: View {
             .transition(.opacity)
         }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
-        .overlay { label.foregroundStyle(.white).shadow(color: .black.opacity(style == .noise ? 0 : 0.25), radius: 4) }
+        // onAccent: white, or dark on a light custom accent where white would not read.
+        .overlay { label.foregroundStyle(theme.onAccent).shadow(color: .black.opacity(style == .noise ? 0 : 0.25), radius: 4) }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
         .animation(Brand.Motion.theme, value: style)
         .animation(reduceMotion ? nil : Brand.Orb.hoverSpring, value: hover)
@@ -239,11 +240,13 @@ private func hash01(_ i: Int, _ salt: Int = 0) -> Double {
 /// Thin progress stroke just inside the orb's rim. Drawn inside the disc's clip, never outside.
 private struct ProgressStroke: View {
     let progress: Double
+    /// Same colour as the label on the orb, so it reads on a light custom accent too.
+    @Environment(\.theme) private var theme
     var body: some View {
         ZStack {
-            Circle().inset(by: 3).stroke(.white.opacity(0.18), lineWidth: 2)
+            Circle().inset(by: 3).stroke(theme.onAccent.opacity(0.18), lineWidth: 2)
             Circle().inset(by: 3).trim(from: 0, to: progress)
-                .stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(theme.onAccent.opacity(0.95), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.4), value: progress)
         }
@@ -282,6 +285,7 @@ private struct BlobShape: Shape {
 /// lets it wobble, a finished category sends a ripple round it, cleaning pulls it in.
 private struct MetalOrb: View {
     let i: OrbFrame
+    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
         let p = i.p
@@ -305,7 +309,7 @@ private struct MetalOrb: View {
             .frame(width: 2 * R, height: 2 * R)
             .clipShape(shape)
             .scaleEffect(scale * (1 + 0.015 * i.hover))
-            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: scale)
+            .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: scale)
             // Outside the blob's clip (its wobble would hide it) but inside the orb's circle.
             if i.phase.isWorking { ProgressStroke(progress: i.phase.progress) }
         }

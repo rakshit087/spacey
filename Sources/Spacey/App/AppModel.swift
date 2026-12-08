@@ -46,6 +46,10 @@ final class AppModel {
     private var task: Task<Void, Never>?
     /// Bumped on every scan and clean; progress from an older run is dropped.
     private var run = 0
+    /// When the report under review arrived. The core forgets a scan after `scanLifetime`.
+    private var scannedAt = Date.distantPast
+    /// A little under the core's SCAN_TTL (10 minutes), so a clean never races its expiry.
+    private static let scanLifetime: TimeInterval = 9 * 60
 
     init(backend: any CleanerBackend) {
         self.backend = backend
@@ -77,14 +81,19 @@ final class AppModel {
 
     // MARK: - Clean flow
 
-    func scan() {
+    /// `keepingUnticked`: paths the person had unticked, kept unticked in the new report.
+    func scan(keepingUnticked unticked: Set<String> = [], notice: String? = nil) {
         guard !phase.isBusy else { return }
         errorMessage = nil
         report = nil
         phase = .scanning(nil)
         run += 1
         let backend = backend, run = run
+        // A cancelled run may still be unwinding in the core, which refuses a second one
+        // ("already running"); wait for it, staying in .scanning meanwhile.
+        let previous = task
         task = Task {
+            _ = await previous?.value
             do {
                 let report = try await backend.scan { progress in
                     Task { @MainActor in
@@ -94,8 +103,16 @@ final class AppModel {
                 }
                 guard run == self.run, case .scanning = phase else { return }
                 self.report = report
-                selection = ReviewSelection(categories: report.categories.filter { !$0.items.isEmpty })
+                scannedAt = Date()
+                var selection = ReviewSelection(categories: report.categories.filter { !$0.items.isEmpty })
+                for category in selection.categories {
+                    for item in category.items where unticked.contains(item.path) {
+                        selection.set(item, in: category, selected: false)
+                    }
+                }
+                self.selection = selection
                 expanded = []
+                errorMessage = notice
                 phase = .review
             } catch let error as CleanerError where error.isCancelled {
                 // Cancelled: `cancel()` already went back to idle.
@@ -117,6 +134,7 @@ final class AppModel {
         case .review:
             backend.cancel()
             report = nil
+            errorMessage = nil
             phase = .idle
         default:
             break
@@ -126,6 +144,14 @@ final class AppModel {
     func clean() {
         guard phase == .review, !selection.isEmpty else { return }
         let excluded = selection.excludedPaths
+        // The core has forgotten an old scan and would refuse to clean it: scan again, keep the
+        // person's choices, and let them look once more. Nothing unreviewed is ever deleted.
+        if Date().timeIntervalSince(scannedAt) > Self.scanLifetime {
+            phase = .idle
+            scan(keepingUnticked: excluded,
+                 notice: "That list was over 10 minutes old, so Spacey looked again. Check it, then clean.")
+            return
+        }
         phase = .cleaning(nil)
         run += 1
         let backend = backend, run = run

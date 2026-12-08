@@ -34,7 +34,8 @@ struct DoneView: View {
             .accessibilityLabel("Done. \(Fmt.bytes(report.freedBytes)) freed.")
 
             VStack(spacing: Brand.Metrics.tightSpacing) {
-                Text("All clean")
+                // Not "All clean": unticked items were left on purpose.
+                Text("Cleaned up")
                     .font(.title2.weight(.semibold))
                 Text(summary(report))
                     .font(.callout)
@@ -80,6 +81,6 @@ struct DoneView: View {
     private func summary(_ report: CleanReport) -> String {
         let categories = report.categories.count
         let what = "\(Fmt.items(report.itemsRemoved)) from \(categories == 1 ? "1 category" : "\(categories) categories")"
-        return "\(what) · \(Fmt.bytes(result.lifetimeBytes)) freed with Spacey in all"
+        return "\(what) · \(Fmt.bytes(result.lifetimeBytes)) freed in total"
     }
 }

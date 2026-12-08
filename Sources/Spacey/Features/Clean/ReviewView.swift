@@ -23,6 +23,10 @@ struct ReviewView: View {
             } else {
                 list
             }
+            if let notice = model.errorMessage {
+                QuietMessage(text: notice, symbol: "arrow.clockwise")
+                    .padding(.bottom, Brand.Metrics.stackSpacing)
+            }
             bar
         }
     }
@@ -35,7 +39,9 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: Brand.Metrics.tightSpacing) {
                 ByteFigure(bytes: selection.selectedBytes, numberFont: Brand.Typography.total,
                            unitFont: .title3.weight(.medium))
-                Text("selected of \(Fmt.bytes(selection.totalBytes)) in \(Fmt.items(selection.totalItems))")
+                Text(selection.state == .all
+                     ? "selected, all \(Fmt.items(selection.totalItems))"
+                     : "selected of \(Fmt.bytes(selection.totalBytes)) · \(Fmt.items(selection.totalItems))")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
@@ -47,6 +53,8 @@ struct ReviewView: View {
                 }
             }
             .buttonStyle(HoverTextButtonStyle())
+            // The hover capsule's inset hangs outside, so the text lines up with the size column.
+            .padding(.trailing, -Brand.Metrics.rowPaddingH)
             .disabled(selection.categories.isEmpty)
         }
         .frame(maxWidth: Brand.Metrics.contentMaxWidth)
@@ -68,7 +76,7 @@ struct ReviewView: View {
                     if model.expanded.contains(category.id) {
                         ForEach(category.items, id: \.path) { item in
                             ItemRow(item: item, category: category)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                         }
                     }
                 }
@@ -90,6 +98,8 @@ struct ReviewView: View {
         return HStack(spacing: Brand.Metrics.barSpacing) {
             if let warnings = model.report?.warnings, !warnings.isEmpty {
                 WarningsButton(warnings: warnings)
+                    // Its hover inset hangs outside, so the icon lines up with the checkboxes.
+                    .padding(.leading, -Brand.Metrics.rowPaddingH)
             }
             Spacer()
             let nothingFound = selection.categories.isEmpty
@@ -128,7 +138,7 @@ private struct WarningsButton: View {
         Button {
             showing.toggle()
         } label: {
-            Label(warnings.count == 1 ? "1 note" : "\(warnings.count) notes", systemImage: "exclamationmark.triangle")
+            Label("\(warnings.count) skipped", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(Brand.warning)
         }
         .buttonStyle(HoverTextButtonStyle())
