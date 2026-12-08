@@ -32,7 +32,7 @@ struct IdleView: View {
             }
             .font(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
-            .contentTransition(.numericText())
+            .contentTransition(.identity)
             if let error = model.errorMessage {
                 QuietMessage(text: error)
             }

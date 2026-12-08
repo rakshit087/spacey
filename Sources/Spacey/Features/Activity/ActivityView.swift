@@ -63,7 +63,7 @@ struct StatCard: View {
                 .font(Brand.Typography.stat)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
+                .contentTransition(.identity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Brand.Metrics.cardPadding)

@@ -61,7 +61,8 @@ extension View {
     func orbGeometry(_ orb: Namespace.ID) -> some View { modifier(OrbGeometry(orb: orb)) }
 }
 
-/// Big figure with a smaller unit: "4.2 GB". Rolls when the value changes.
+/// Big figure with a smaller unit: "4.2 GB". Counts to a new value through the numbers in
+/// between, one figure at a time: never two values on screen at once (no cross-fade).
 struct ByteFigure: View {
     let bytes: UInt64
     var numberFont = Brand.Typography.hero
@@ -71,20 +72,50 @@ struct ByteFigure: View {
     @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
+        CountingFigure(value: Double(bytes), numberFont: numberFont, unitFont: unitFont, unitOf: unitOf)
+            .animation(reduceMotion ? nil : Brand.Motion.counter, value: bytes)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Fmt.bytes(bytes))
+    }
+}
+
+/// The figure at one moment of the count; SwiftUI interpolates `value` frame by frame.
+private struct CountingFigure: View, Animatable {
+    var value: Double
+    let numberFont: Font
+    let unitFont: Font
+    let unitOf: UInt64?
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        let bytes = UInt64(max(0, value.rounded()))
         // Counting up: a plain "0" to start, then the same precision as every other size ("23.60").
         let parts = unitOf.map { Fmt.byteParts(bytes, unitOf: $0, zeroPads: bytes > 0) } ?? Fmt.byteParts(bytes)
         HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
-            Text(parts.number)
-                .font(numberFont)
-                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(bytes)))
-            Text(parts.unit)
-                .font(unitFont)
-                .foregroundStyle(.secondary)
+            Text(parts.number).font(numberFont)
+            Text(parts.unit).font(unitFont).foregroundStyle(.secondary)
         }
         .lineLimit(1)
-        .animation(Brand.Motion.counter, value: bytes)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Fmt.bytes(bytes))
+        .contentTransition(.identity)
+    }
+}
+
+/// Text built from a byte count that counts to a new value like `ByteFigure` ("Clean 4.20 GB").
+struct CountingText: View, Animatable {
+    var value: Double
+    let text: (UInt64) -> String
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Text(text(UInt64(max(0, value.rounded())))).contentTransition(.identity)
     }
 }
 

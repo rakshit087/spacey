@@ -44,15 +44,24 @@ struct ReviewView: View {
                      : "selected of \(Fmt.bytes(selection.totalBytes)) · \(Fmt.items(selection.totalItems))")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
+                    .contentTransition(.identity)
             }
             Spacer()
-            Button(selection.state == .all ? "Select None" : "Select All") {
+            let all = selection.state == .all
+            Button {
                 withAnimation(Brand.Motion.spring(reduceMotion)) {
                     model.selection.selectAll(model.selection.state != .all)
                 }
+            } label: {
+                // Filled when everything is ticked (press to untick all), outlined otherwise.
+                Image(systemName: all ? "checklist.checked" : "checklist.unchecked")
+                    .font(.title3)
+                    .contentTransition(.identity)
+                    .frame(width: Brand.Metrics.iconButton, height: Brand.Metrics.iconButton)
             }
             .buttonStyle(HoverTextButtonStyle())
+            .help(all ? "Select None" : "Select All")
+            .accessibilityLabel(all ? "Select None" : "Select All")
             // The hover capsule's inset hangs outside, so the text lines up with the size column.
             .padding(.trailing, -Brand.Metrics.rowPaddingH)
             .disabled(selection.categories.isEmpty)
@@ -110,10 +119,9 @@ struct ReviewView: View {
             Button {
                 model.clean()
             } label: {
-                Text(selection.isEmpty ? "Clean" : "Clean \(Fmt.bytes(selection.selectedBytes))")
+                CountingText(value: Double(selection.selectedBytes)) { $0 == 0 ? "Clean" : "Clean \(Fmt.bytes($0))" }
                     .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(Brand.Motion.counter, value: selection.selectedBytes)
+                    .animation(reduceMotion ? nil : Brand.Motion.counter, value: selection.selectedBytes)
             }
             .primaryAction()
             // ⌘↩ only (Clean ▸ Clean Selected), never a bare Return: every item starts ticked, so
@@ -200,14 +208,14 @@ private struct CategoryRow: View {
                         Text(countText(state))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
+                            .contentTransition(.identity)
                     }
                     Spacer(minLength: Brand.Metrics.stackSpacing)
                     SizeBar(total: category.bytes, selected: selected, largest: largest)
                     Text(Fmt.bytes(selected))
                         .font(Brand.Typography.size)
                         .foregroundStyle(state == .none ? .tertiary : .primary)
-                        .contentTransition(.numericText(value: Double(selected)))
+                        .contentTransition(.identity)
                         .frame(width: Brand.Metrics.sizeColumn, alignment: .trailing)
                 }
                 .contentShape(Rectangle())

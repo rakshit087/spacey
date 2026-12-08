@@ -95,6 +95,8 @@ enum Brand {
         static let rowSpacing: CGFloat = 2
         static let itemIndent: CGFloat = 34
         static let iconBox: CGFloat = 22
+        /// Square icon-only button (Select All / None).
+        static let iconButton: CGFloat = 24
         static let checkbox: CGFloat = 16
         static let checkboxRadius: CGFloat = 4.5
         static let checkboxBorder: CGFloat = 1.2
@@ -155,6 +157,8 @@ enum Brand {
             reduce ? .easeInOut(duration: 0.18) : .smooth(duration: 0.25)
         }
         static let fade = Animation.easeInOut(duration: 0.22)
+        /// The Settings window growing or shrinking between panes (AppKit animation).
+        static let resizeDuration: TimeInterval = 0.25
         static let theme = Animation.easeInOut(duration: 0.35)
         /// Rolling counters.
         static let counter = Animation.smooth(duration: 0.25)

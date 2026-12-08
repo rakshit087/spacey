@@ -28,14 +28,12 @@ struct ProgressStage: View {
             VStack(spacing: Brand.Metrics.tightSpacing) {
                 Text(category.isEmpty ? (isScanning ? "Starting…" : "Preparing…") : category)
                     .font(.headline)
-                    .id(category)
-                    .transition(.opacity)
-                    .animation(Brand.Motion.fade, value: category)
+                    // Swaps in place: two names cross-fading would both show at once.
+                    .contentTransition(.identity)
                 Text(detail)
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-                    .animation(Brand.Motion.counter, value: detail)
+                    .contentTransition(.identity)
             }
 
             if isScanning {

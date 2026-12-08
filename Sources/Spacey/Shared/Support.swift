@@ -28,6 +28,10 @@ private struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.medium))
+            // Natural width always: while the orb morphs into this button the frame passes
+            // through smaller sizes, and a truncating label ("Clean 23.4…") would snap at the end.
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(theme.onAccent)
             .padding(.horizontal, Brand.Metrics.primaryPaddingH)
             .frame(minHeight: Brand.Metrics.primaryHeight)

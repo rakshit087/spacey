@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings: General and Appearance. Its own tab bar instead of `TabView`, whose toolbar tabs
@@ -14,6 +15,9 @@ struct SettingsView: View {
     @State private var pane: Pane = ProcessInfo.processInfo.environment["SPACEY_SETTINGS"].flatMap(Pane.init) ?? .general
     @Environment(\.reduceMotion) private var reduceMotion
     @Namespace private var tabs
+    @State private var window: NSWindow?
+    /// The panes' current on-screen height, measured, so a resize moves by exactly the difference.
+    @State private var paneArea: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,19 +32,36 @@ struct SettingsView: View {
             // The highlight glides with a spring; the window resize below must not overshoot.
             .animation(Brand.Motion.spring(reduceMotion), value: pane)
             Divider()
-            // Panes overlap while they cross-fade, so the window never holds both heights at once.
+            // Panes overlap while they cross-fade. Their area follows the window, which resizes
+            // itself (see `resize`): SwiftUI would snap the window in one step and animate only
+            // the content inside it, which reads as a jump.
             ZStack(alignment: .top) {
                 switch pane {
                 case .general:
-                    GeneralSettingsView().transition(.opacity)
+                    GeneralSettingsView().frame(height: Pane.general.height).transition(.opacity)
                 case .appearance:
-                    AppearanceSettingsView().transition(.opacity)
+                    AppearanceSettingsView().frame(height: Pane.appearance.height).transition(.opacity)
                 }
             }
-            .frame(height: pane.height, alignment: .top)
+            .frame(minHeight: Brand.Metrics.generalHeight, idealHeight: pane.height, maxHeight: .infinity, alignment: .top)
             .clipped()
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                let first = paneArea == 0
+                paneArea = height
+                // The window can open at a remembered size: fit it to the pane once, unanimated.
+                if first { resize(to: pane, animated: false) }
+            }
         }
         .frame(width: Brand.Metrics.settingsWidth)
+        .background {
+            WindowReader { found in
+                guard window !== found else { return }
+                window = found
+                // The window's size is ours to set: no resizing by hand, no snapping by SwiftUI.
+                found?.styleMask.remove(.resizable)
+                resize(to: pane, animated: false)
+            }
+        }
         .navigationTitle(pane.title)
         // ⌘1 / ⌘2 switch panes, hidden buttons so they need no menu.
         .background {
@@ -54,7 +75,27 @@ struct SettingsView: View {
 
     private func select(_ item: Pane) {
         guard item != pane else { return }
-        withAnimation(Brand.Motion.resize(reduceMotion)) { pane = item }
+        withAnimation(Brand.Motion.fade) { pane = item }
+        resize(to: item, animated: !reduceMotion)
+    }
+
+    /// Grows or shrinks the window by the pane's change in height, keeping its top edge still,
+    /// with AppKit's own resize animation (smooth, no overshoot).
+    private func resize(to item: Pane, animated: Bool) {
+        guard let window, paneArea > 0 else { return }
+        let delta = item.height - paneArea
+        guard abs(delta) > 0.5 else { return }
+        var frame = window.frame
+        frame.size.height += delta
+        frame.origin.y -= delta
+        guard animated else { window.setFrame(frame, display: true); return }
+        // The animator proxy runs alongside SwiftUI's cross-fade (setFrame(_:display:animate:)
+        // would block the main thread and freeze it).
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Brand.Motion.resizeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            window.animator().setFrame(frame, display: true)
+        }
     }
 }
 
@@ -100,4 +141,25 @@ private struct SettingsTab: View {
 
 #Preview {
     SettingsView().themed()
+}
+
+/// Hands back the window hosting this view, once it is in one.
+private struct WindowReader: NSViewRepresentable {
+    let found: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> Reader { Reader(found: found) }
+    func updateNSView(_ view: Reader, context: Context) { view.found = found }
+
+    final class Reader: NSView {
+        var found: (NSWindow?) -> Void
+        init(found: @escaping (NSWindow?) -> Void) {
+            self.found = found
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            found(window)
+        }
+    }
 }

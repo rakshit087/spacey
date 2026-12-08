@@ -55,6 +55,8 @@ struct SpaceyApp: App {
                 .environment(model)
                 .themed()
         }
+        // The Settings window sizes itself per pane (SettingsView.resize), animated.
+        .windowResizability(.contentMinSize)
     }
 
     private func showScreen(_ screen: Screen) {
@@ -73,6 +75,20 @@ struct SpaceyApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// For quitting: a clean in progress finishes first.
     weak var model: AppModel?
+
+    /// Dev aid: SPACEY_WRITE_ICONSET=<dir> writes the icon (default accent) as an .iconset and quits.
+    /// scripts/make-icon.sh turns it into Resources/Icon/icon.icns and the site's icons.
+    @MainActor
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard let dir = ProcessInfo.processInfo.environment["SPACEY_WRITE_ICONSET"] else { return }
+        do {
+            try AppIcon.writeIconset(to: URL(fileURLWithPath: dir), accent: Theme.standard.iconColor)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("iconset: \(error)\n".utf8))
+            exit(1)
+        }
+    }
 
     /// ⌘Q while cleaning waits for the clean to end: the core saves history and lifetime
     /// stats only once it finishes, so quitting mid-way would lose them for files already gone.

@@ -6,6 +6,7 @@ import SpaceyKit
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.theme) private var theme
     @State private var orbVisible = true
 
     var body: some View {
@@ -36,7 +37,15 @@ struct ContentView: View {
                 .fixedSize()
                 .help("Switch between Clean (⌘1) and Activity (⌘2)")
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button { openSettings() } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .help("Settings (⌘,)")
+            }
         }
+        // The Dock icon is the orb in the chosen accent.
+        .onChange(of: theme.key, initial: true) { AppIcon.apply(accent: theme.iconColor) }
         .task {
             // Dev aid: SPACEY_SETTINGS=general|appearance opens Settings on that pane.
             if ProcessInfo.processInfo.environment["SPACEY_SETTINGS"] != nil { openSettings() }

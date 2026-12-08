@@ -75,6 +75,14 @@ struct Theme: Equatable {
     /// Readable accent for text, symbols, strokes and bars on the background; also the tint.
     var ink: Color { Color(nsColor: accent.ink(customHex: customHex)) }
     var onAccent: Color { accent.onAccent(customHex: customHex) }
+    /// The accent as the app icon shows it: its dark-mode shade, which sits on the dark tile.
+    var iconColor: NSColor {
+        var resolved = NSColor.systemTeal
+        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+            resolved = accent.nsColor(customHex: customHex).usingColorSpace(.sRGB) ?? resolved
+        }
+        return resolved
+    }
     var selection: Color { Brand.selection(color) }
     /// Changes whenever the visible colour changes, to drive the theme animation.
     var key: String { accent == .custom ? "custom-\(customHex)" : accent.rawValue }

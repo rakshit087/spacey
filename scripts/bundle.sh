@@ -46,20 +46,9 @@ rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices" \
        "$FW/Headers" "$FW/Versions/B/Headers" "$FW/PrivateHeaders" "$FW/Versions/B/PrivateHeaders" \
        "$FW/Modules" "$FW/Versions/B/Modules"
 
-# App icon. If there is an Icon Composer document (Resources/Icon/Spacey.icon) and Xcode's
-# actool, it gives macOS 26+ the Default, Dark and Tinted looks (Assets.car) plus a Spacey.icns
-# for older systems. Otherwise use the flat Resources/Icon/icon.icns.
-ICON_DOC=Resources/Icon/Spacey.icon
-if [ -d "$ICON_DOC" ] && xcrun --find actool >/dev/null 2>&1; then
-  xcrun actool "$ICON_DOC" --compile "$APP/Contents/Resources" --app-icon Spacey \
-    --platform macosx --minimum-deployment-target 14.0 \
-    --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null || true
-fi
-# actool can exit 0 yet write nothing (its errors go to the silenced plist): never ship without an icon.
-if [ ! -f "$APP/Contents/Resources/Spacey.icns" ]; then
-  echo "warning: no compiled icon; using Resources/Icon/icon.icns" >&2
-  cp Resources/Icon/icon.icns "$APP/Contents/Resources/Spacey.icns"
-fi
+# App icon: the orb in the default accent, rendered from AppIcon.swift by scripts/make-icon.sh.
+# (While Spacey runs, the Dock icon follows the chosen accent.)
+cp Resources/Icon/icon.icns "$APP/Contents/Resources/Spacey.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -70,7 +59,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>Spacey</string>
   <key>CFBundleIconFile</key><string>Spacey</string>
-  <key>CFBundleIconName</key><string>Spacey</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
