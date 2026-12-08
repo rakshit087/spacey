@@ -42,7 +42,7 @@ struct IdleView: View {
     }
 }
 
-/// The Scan button: the orb in the chosen style. Swells a little on hover, gives on press.
+/// The Scan button: the orb. Swells a little on hover, gives on press.
 struct ScanOrb: View {
     let orb: Namespace.ID
     let action: () -> Void
@@ -51,7 +51,7 @@ struct ScanOrb: View {
 
     var body: some View {
         Button(action: action) {
-            StyledOrb(phase: .idle, hover: hovering ? 1 : 0) {
+            OrbView(phase: .idle, hover: hovering ? 1 : 0) {
                 Text("Scan").font(Brand.Typography.orb)
             }
             .contentShape(Circle())

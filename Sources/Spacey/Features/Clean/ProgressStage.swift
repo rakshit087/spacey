@@ -12,19 +12,14 @@ struct ProgressStage: View {
     let orb: Namespace.ID
     let kind: Kind
     @Environment(AppModel.self) private var model
-    @AppStorage(OrbStyle.storageKey) private var storedStyle: OrbStyle = .standard
-    private var style: OrbStyle { .current(storedStyle) }
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {
             Spacer(minLength: 0)
             VStack(spacing: Brand.Metrics.sectionSpacing) {
-                StyledOrb(phase: isScanning ? .scanning(fraction) : .cleaning(fraction), pulse: category.hashValue) {
-                    if style.figureOnOrb { figure }
-                }
+                OrbView(phase: isScanning ? .scanning(fraction) : .cleaning(fraction)) { figure }
                 .orbGeometry(orb)
                 .padding(.vertical, Brand.Orb.padding)
-                if !style.figureOnOrb { figure }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isScanning ? "Scanning" : "Cleaning")
@@ -64,6 +59,8 @@ struct ProgressStage: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        // The counter rolls many times a second; rasterise it on the GPU, not the CPU.
+        .drawingGroup()
     }
 
     private var isScanning: Bool {

@@ -6,8 +6,6 @@ struct DoneView: View {
     let orb: Namespace.ID
     let result: CleanResult
     @Environment(AppModel.self) private var model
-    @AppStorage(OrbStyle.storageKey) private var storedStyle: OrbStyle = .standard
-    private var style: OrbStyle { .current(storedStyle) }
     @Environment(\.reduceMotion) private var reduceMotion
     @State private var landed = false
 
@@ -16,19 +14,14 @@ struct DoneView: View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {
             Spacer(minLength: 0)
             VStack(spacing: Brand.Metrics.sectionSpacing) {
-                StyledOrb(phase: .done) {
-                    if style.figureOnOrb {
-                        VStack(spacing: Brand.Metrics.tightSpacing) {
-                            check(.title3)
-                            freed(report)
-                        }
-                    } else {
-                        check(.largeTitle)
+                OrbView(phase: .done) {
+                    VStack(spacing: Brand.Metrics.tightSpacing) {
+                        check(.title3)
+                        freed(report)
                     }
                 }
                 .orbGeometry(orb)
                 .padding(.vertical, Brand.Orb.padding)
-                if !style.figureOnOrb { freed(report) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Done. \(Fmt.bytes(report.freedBytes)) freed.")

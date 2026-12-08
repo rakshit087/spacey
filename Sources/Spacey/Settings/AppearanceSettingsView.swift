@@ -7,7 +7,6 @@ struct AppearanceSettingsView: View {
     @AppStorage(AccentTheme.storageKey) private var accent: AccentTheme = .spacey
     @AppStorage(AccentTheme.customKey) private var customHex = AccentTheme.defaultCustomHex
     @Environment(\.reduceMotion) private var reduceMotion
-    @AppStorage(OrbStyle.storageKey) private var orbStyle: OrbStyle = .standard
     @Namespace private var ring
 
     var body: some View {
@@ -30,13 +29,6 @@ struct AppearanceSettingsView: View {
                 Text("Spacey follows your Mac’s light or dark appearance.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-            // Temporary, to choose an orb direction.
-            Section {
-                Picker("Orb style", selection: $orbStyle) {
-                    ForEach(OrbStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
             }
             Section("Preview") {
                 HStack(spacing: Brand.Metrics.stackSpacing) {

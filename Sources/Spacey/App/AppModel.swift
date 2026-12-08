@@ -62,7 +62,9 @@ final class AppModel {
         let env = ProcessInfo.processInfo.environment
         let model: AppModel
         if let mock = env["SPACEY_MOCK"], !mock.isEmpty {
-            model = AppModel(backend: MockBackend(history: mock != "empty"))
+            // Dev aid: SPACEY_SCAN_SECONDS=60 makes the sample scan last that long (CPU checks).
+            let seconds = env["SPACEY_SCAN_SECONDS"].flatMap(Double.init) ?? 2
+            model = AppModel(backend: MockBackend(scanDuration: seconds, history: mock != "empty"))
         } else {
             model = AppModel(backend: LiveBackend.make())
         }
