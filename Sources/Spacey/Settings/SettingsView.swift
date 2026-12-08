@@ -84,10 +84,17 @@ struct SettingsView: View {
     private func resize(to item: Pane, animated: Bool) {
         guard let window, paneArea > 0 else { return }
         let delta = item.height - paneArea
-        guard abs(delta) > 0.5 else { return }
+        // The width is the content's too: a window remembered at another width (an older
+        // build let it be resized) would otherwise reopen with the panes floating in it.
+        let width = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: Brand.Metrics.settingsWidth,
+                                                            height: 1)).width
+        let widthDelta = width - window.frame.width
+        guard abs(delta) > 0.5 || abs(widthDelta) > 0.5 else { return }
         var frame = window.frame
         frame.size.height += delta
         frame.origin.y -= delta
+        frame.size.width = width
+        frame.origin.x -= widthDelta / 2
         guard animated else { window.setFrame(frame, display: true); return }
         // The animator proxy runs alongside SwiftUI's cross-fade (setFrame(_:display:animate:)
         // would block the main thread and freeze it).
