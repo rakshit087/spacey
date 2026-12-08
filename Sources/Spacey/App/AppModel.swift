@@ -94,6 +94,9 @@ final class AppModel {
         let previous = task
         task = Task {
             _ = await previous?.value
+            // Cancelled while waiting: never start a core scan nobody will see (a cancel sent
+            // before the core starts is lost, so it would run to the end).
+            guard !Task.isCancelled, run == self.run else { return }
             do {
                 let report = try await backend.scan { progress in
                     Task { @MainActor in
@@ -152,6 +155,7 @@ final class AppModel {
                  notice: "That list was over 10 minutes old, so Spacey looked again. Check it, then clean.")
             return
         }
+        errorMessage = nil  // a rescan notice belongs to the review, not to what comes after
         phase = .cleaning(nil)
         run += 1
         let backend = backend, run = run

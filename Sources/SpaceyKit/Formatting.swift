@@ -31,7 +31,7 @@ public enum Fmt {
         count.allowedUnits = units
         unit.allowedUnits = units
         count.zeroPadsFractionDigits = zeroPads
-        return (count.string(fromByteCount: clamp(value)), unit.string(fromByteCount: clamp(max(value, 2))))
+        return (count.string(fromByteCount: clamp(value)), unit.string(fromByteCount: clamp(value == 0 ? 2 : value)))
     }
 
     /// Home folder shown as "~", e.g. "~/Library/Caches/Homebrew".
