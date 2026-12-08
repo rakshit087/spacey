@@ -119,8 +119,14 @@ struct ReviewView: View {
             Button {
                 model.clean()
             } label: {
-                CountingBytes(bytes: selection.selectedBytes) { parts in
-                    Text(selection.isEmpty ? "Clean" : "Clean \(parts.number) \(parts.unit)")
+                // One width for every label it can show, so the button never grows or shrinks
+                // while the size counts or the selection changes.
+                ZStack {
+                    Text(verbatim: "Clean 000.00 GB").hidden()
+                    Text(verbatim: "Clean 000 bytes").hidden()
+                    CountingBytes(bytes: selection.selectedBytes) { parts in
+                        Text(selection.isEmpty ? "Clean" : "Clean \(parts.number) \(parts.unit)")
+                    }
                 }
                 .monospacedDigit()
             }
