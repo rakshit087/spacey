@@ -21,7 +21,16 @@ struct SpaceyApp: App {
                 CheckForUpdatesButton()
             }
             CommandGroup(replacing: .newItem) {}
-            ScreenCommands()
+            // ⌘1 / ⌘2 switch screens. In Settings the same keys switch its panes, but the menu sees
+            // them first, so a key press there is handed back to that window. (Disabling the items
+            // instead does not work: their enabled state does not follow the model.)
+            CommandGroup(after: .sidebar) {
+                ForEach(Array(Screen.allCases.enumerated()), id: \.element) { index, screen in
+                    Button(screen.title) { showScreen(screen) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                }
+                Divider()
+            }
             CommandMenu("Clean") {
                 Button(model.phase == .review ? "Scan Again" : "Scan") {
                     model.screen = .clean
@@ -48,31 +57,17 @@ struct SpaceyApp: App {
         }
     }
 
+    private func showScreen(_ screen: Screen) {
+        if !model.mainWindowIsKey, let event = NSApp.currentEvent, event.type == .keyDown,
+           let window = NSApp.keyWindow, window.performKeyEquivalent(with: event) {
+            return
+        }
+        model.screen = screen
+    }
+
     private var isScanning: Bool {
         if case .scanning = model.phase { return true } else { return false }
     }
-}
-
-/// ⌘1 / ⌘2 switch screens, only while the main window is focused: in Settings the same keys
-/// switch its panes, and the menu would otherwise take them first.
-private struct ScreenCommands: Commands {
-    @FocusedValue(\.screen) private var screen
-
-    var body: some Commands {
-        CommandGroup(after: .sidebar) {
-            ForEach(Array(Screen.allCases.enumerated()), id: \.element) { index, item in
-                Button(item.title) { screen?.wrappedValue = item }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                    .disabled(screen == nil)
-            }
-            Divider()
-        }
-    }
-}
-
-extension FocusedValues {
-    /// The main window's screen, published while that window is focused.
-    @Entry var screen: Binding<Screen>?
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

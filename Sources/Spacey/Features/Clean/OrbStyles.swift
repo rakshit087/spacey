@@ -417,6 +417,38 @@ extension EnvironmentValues {
 }
 
 /// Watches its window and the app, and reports whether the orb can be seen.
+/// Reports whether the hosting window is the key window, and every change after.
+struct WindowKeyReader: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Reader { Reader(changed: changed) }
+    func updateNSView(_ view: Reader, context: Context) { view.changed = changed }
+
+    final class Reader: NSView {
+        var changed: (Bool) -> Void
+        private var tokens: [NSObjectProtocol] = []
+
+        init(changed: @escaping (Bool) -> Void) {
+            self.changed = changed
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { tokens = []; changed(false); return }
+            tokens = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    guard let self, let window = self.window else { return }
+                    self.changed(window.isKeyWindow)
+                }
+            }
+            changed(window.isKeyWindow)
+        }
+    }
+}
+
 struct WindowVisibilityReader: NSViewRepresentable {
     let changed: (Bool) -> Void
 

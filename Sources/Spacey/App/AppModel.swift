@@ -33,6 +33,8 @@ final class AppModel {
     let backend: any CleanerBackend
 
     var screen: Screen = .clean
+    /// The main window is the key window (scopes the ⌘1 / ⌘2 menu items).
+    var mainWindowIsKey = false
     private(set) var phase: CleanPhase = .idle
     /// Last scan, while reviewing or cleaning.
     private(set) var report: CleanReport?
