@@ -69,53 +69,83 @@ struct ByteFigure: View {
     var unitFont = Brand.Typography.heroUnit
     /// Pins the unit to this value's (for a figure counting up to it).
     var unitOf: UInt64? = nil
-    @Environment(\.reduceMotion) private var reduceMotion
 
     var body: some View {
-        CountingFigure(value: Double(bytes), numberFont: numberFont, unitFont: unitFont, unitOf: unitOf)
-            .animation(reduceMotion ? nil : Brand.Motion.counter, value: bytes)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Fmt.bytes(bytes))
-    }
-}
-
-/// The figure at one moment of the count; SwiftUI interpolates `value` frame by frame.
-private struct CountingFigure: View, Animatable {
-    var value: Double
-    let numberFont: Font
-    let unitFont: Font
-    let unitOf: UInt64?
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        let bytes = UInt64(max(0, value.rounded()))
-        // Counting up: a plain "0" to start, then the same precision as every other size ("23.60").
-        let parts = unitOf.map { Fmt.byteParts(bytes, unitOf: $0, zeroPads: bytes > 0) } ?? Fmt.byteParts(bytes)
-        HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
-            Text(parts.number).font(numberFont)
-            Text(parts.unit).font(unitFont).foregroundStyle(.secondary)
+        CountingBytes(bytes: bytes, unitOf: unitOf) { parts in
+            HStack(alignment: .firstTextBaseline, spacing: Brand.Metrics.tightSpacing) {
+                Text(parts.number).font(numberFont)
+                Text(parts.unit).font(unitFont).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
         }
-        .lineLimit(1)
-        .contentTransition(.identity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Fmt.bytes(bytes))
     }
 }
 
-/// Text built from a byte count that counts to a new value like `ByteFigure` ("Clean 4.20 GB").
-struct CountingText: View, Animatable {
-    var value: Double
-    let text: (UInt64) -> String
+/// A byte count that counts to each new value. While it counts, the unit stays the one the
+/// larger of the old and new values uses ("52.61 GB" … "0.30 GB"), so the figure never hops
+/// between units and digit counts ("6.16 GB", "918.0 MB", "84.1 MB"); at rest it is shown in
+/// its own unit.
+struct CountingBytes<Content: View>: View {
+    let bytes: UInt64
+    var unitOf: UInt64? = nil
+    @ViewBuilder let content: (_ parts: (number: String, unit: String)) -> Content
+    @Environment(\.reduceMotion) private var reduceMotion
+    @State private var shown: UInt64
+    @State private var span: UInt64
 
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
+    init(bytes: UInt64, unitOf: UInt64? = nil,
+         @ViewBuilder content: @escaping (_ parts: (number: String, unit: String)) -> Content) {
+        self.bytes = bytes
+        self.unitOf = unitOf
+        self.content = content
+        _shown = State(initialValue: bytes)
+        _span = State(initialValue: bytes)
     }
 
     var body: some View {
-        Text(text(UInt64(max(0, value.rounded())))).contentTransition(.identity)
+        Counter(value: Double(shown), target: shown, reference: unitOf ?? span, pinned: unitOf != nil,
+                content: content)
+            .onChange(of: bytes) { old, new in
+                // Set without animation: the unit must be fixed before the first counted frame.
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { span = max(old, new) }
+                if reduceMotion {
+                    withTransaction(still) { shown = new }
+                } else {
+                    withAnimation(Brand.Motion.counter) { shown = new }
+                }
+            }
+    }
+
+    /// The count at one moment; SwiftUI interpolates `value` frame by frame.
+    private struct Counter: View, Animatable {
+        var value: Double
+        let target: UInt64
+        let reference: UInt64
+        let pinned: Bool
+        let content: (_ parts: (number: String, unit: String)) -> Content
+
+        var animatableData: Double {
+            get { value }
+            set { value = newValue }
+        }
+
+        var body: some View {
+            let bytes = UInt64(max(0, value.rounded()))
+            let parts: (number: String, unit: String)
+            if pinned {
+                // Counting up to a known total: a plain "0" to start, then "23.60".
+                parts = Fmt.byteParts(bytes, unitOf: reference, zeroPads: bytes > 0)
+            } else if bytes == target, bytes > 0 {
+                parts = Fmt.byteParts(bytes)
+            } else {
+                parts = Fmt.byteParts(bytes, unitOf: reference, zeroPads: bytes > 0)
+            }
+            return content(parts).contentTransition(.identity)
+        }
     }
 }
 

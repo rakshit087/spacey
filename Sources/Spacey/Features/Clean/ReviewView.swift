@@ -119,9 +119,10 @@ struct ReviewView: View {
             Button {
                 model.clean()
             } label: {
-                CountingText(value: Double(selection.selectedBytes)) { $0 == 0 ? "Clean" : "Clean \(Fmt.bytes($0))" }
-                    .monospacedDigit()
-                    .animation(reduceMotion ? nil : Brand.Motion.counter, value: selection.selectedBytes)
+                CountingBytes(bytes: selection.selectedBytes) { parts in
+                    Text(selection.isEmpty ? "Clean" : "Clean \(parts.number) \(parts.unit)")
+                }
+                .monospacedDigit()
             }
             .primaryAction()
             // ⌘↩ only (Clean ▸ Clean Selected), never a bare Return: every item starts ticked, so
