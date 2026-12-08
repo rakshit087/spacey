@@ -138,10 +138,11 @@ enum Brand {
         /// The moment the orb freezes at under Reduce Motion.
         static let stillTime: Double = 3.2
         static let hoverSpring = Animation.spring(response: 0.35, dampingFraction: 0.85)
-        /// Room above and below the orb for its progress stroke and glow.
+        /// Room above and below the orb.
         static let padding: CGFloat = 10
-        /// Size of the orb's drawing canvas relative to the orb (room for glow and dots).
-        static let canvasScale: CGFloat = 1.75
+        /// Size of the orb's drawing canvas relative to the orb: room for the hover swell only.
+        /// The canvas is clipped to a circle, so nothing renders beyond the disc.
+        static let canvasScale: CGFloat = 1.04
     }
 
     /// Animation tokens. Every one falls back to a short fade under Reduce Motion.

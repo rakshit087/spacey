@@ -12,7 +12,8 @@ struct ProgressStage: View {
     let orb: Namespace.ID
     let kind: Kind
     @Environment(AppModel.self) private var model
-    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .standard
+    @AppStorage(OrbStyle.storageKey) private var storedStyle: OrbStyle = .standard
+    private var style: OrbStyle { .current(storedStyle) }
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {

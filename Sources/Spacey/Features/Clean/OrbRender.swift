@@ -62,7 +62,8 @@ enum OrbRender {
 
 private struct OrbCell: View {
     let phase: OrbPhase
-    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .standard
+    @AppStorage(OrbStyle.storageKey) private var storedStyle: OrbStyle = .standard
+    private var style: OrbStyle { .current(storedStyle) }
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {

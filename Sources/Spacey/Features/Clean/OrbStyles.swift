@@ -4,12 +4,16 @@ import SwiftUI
 // Orb directions under test: Glass, Liquid metal and Noise. Temporary: Settings › Appearance ›
 // Orb style picks one so it can be chosen in the running app.
 
-/// The orb direction. `SPACEY_ORB=glass|metal|noise` sets it on launch.
+/// The orb direction. `SPACEY_ORB=glass|metal|noise` overrides it for one run.
 enum OrbStyle: String, CaseIterable, Identifiable {
     case glass, metal, noise
     var id: String { rawValue }
     static let storageKey = "orbStyle"
     static let standard = OrbStyle.noise
+    /// `SPACEY_ORB`: this process only, never saved, so two copies can each show their own style.
+    static let override = ProcessInfo.processInfo.environment["SPACEY_ORB"].flatMap(OrbStyle.init(rawValue:))
+    /// The style to draw: the launch override, else the saved choice.
+    static func current(_ stored: OrbStyle) -> OrbStyle { override ?? stored }
 
     var title: String {
         switch self {
@@ -57,7 +61,8 @@ struct StyledOrb<Label: View>: View {
     var pulse: Int = 0
     @ViewBuilder var label: Label
 
-    @AppStorage(OrbStyle.storageKey) private var style: OrbStyle = .standard
+    @AppStorage(OrbStyle.storageKey) private var storedStyle: OrbStyle = .standard
+    private var style: OrbStyle { .current(storedStyle) }
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.reduceMotion) private var reduceMotion
@@ -78,16 +83,17 @@ struct StyledOrb<Label: View>: View {
                 case .noise: NoiseOrb(i: input)
                 }
             }
-            // One Metal-rendered layer instead of many CPU-composited ones, on a canvas big
-            // enough for shadows and the progress stroke (it clips to its bounds).
+            // One Metal-rendered layer instead of many CPU-composited ones, on a canvas just big
+            // enough for the hover swell. Nothing is drawn outside the disc: no glow, no shadow.
             .frame(width: Brand.Metrics.orb * Brand.Orb.canvasScale, height: Brand.Metrics.orb * Brand.Orb.canvasScale)
             .drawingGroup()
+            .clipShape(Circle())
             .id(style)
             .transition(.opacity)
         }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
         // ImageRenderer cannot draw system glass, so dev renders show the macOS 14–15 look.
-        .overlay { if style == .glass && !OrbRender.active { SystemGlass().scaleEffect(1 + 0.02 * hover) } }
+        .overlay { if style == .glass && !OrbRender.active { SystemGlass().scaleEffect(1 + 0.02 * hover).clipShape(Circle().inset(by: 1.5)) } }
         .overlay { label.foregroundStyle(.white).shadow(color: .black.opacity(style == .noise ? 0 : 0.25), radius: 4) }
         .frame(width: Brand.Metrics.orb, height: Brand.Metrics.orb)
         .animation(Brand.Motion.theme, value: style)
@@ -98,6 +104,8 @@ struct StyledOrb<Label: View>: View {
 
 /// macOS 26: the system's clear Liquid Glass over the drawn sphere, so its edge lenses the
 /// living field. It sits outside the orb's Metal layer, which glass cannot render into.
+/// Clipped just inside the rim: the system glass edge picks up the accent as a coloured line,
+/// and only the drawn neutral rim may show at the edge.
 private struct SystemGlass: View {
     var body: some View {
         if #available(macOS 26, *) {
@@ -248,19 +256,18 @@ private func hash01(_ i: Int, _ salt: Int = 0) -> Double {
     return Double(x % 1_000_000) / 1_000_000
 }
 
-/// Thin progress stroke just outside the orb.
+/// Thin progress stroke just inside the orb's rim. Drawn inside the disc's clip, never outside.
 private struct ProgressStroke: View {
-    let p: OrbColors
     let progress: Double
     var body: some View {
         ZStack {
-            Circle().stroke(p.ink.opacity(p.dark ? 0.18 : 0.14), lineWidth: 2)
-            Circle().trim(from: 0, to: progress)
-                .stroke(p.ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            Circle().inset(by: 3).stroke(.white.opacity(0.18), lineWidth: 2)
+            Circle().inset(by: 3).trim(from: 0, to: progress)
+                .stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.4), value: progress)
         }
-        .frame(width: 2 * R + 24, height: 2 * R + 24)
+        .frame(width: 2 * R, height: 2 * R)
     }
 }
 
@@ -269,33 +276,17 @@ private struct ProgressStroke: View {
 /// A polished glass marble on the window. Behind it a slow accent field; inside, that field
 /// magnified and turned over, as a real sphere shows it. On macOS 26 the system Liquid Glass
 /// gives the edge its lensing; before that a refraction band and rim stand in. Light: one
-/// window reflection upper left, a caustic lower right, a contact shadow with focused light
-/// in it. Progress runs as a bright arc in the rim.
+/// window reflection upper left, a caustic lower right. Nothing outside the disc: no shadow,
+/// no field around it. Progress runs as a bright arc in the rim.
 private struct GlassOrb: View {
     let i: OrbFrame
 
     var body: some View {
         let p = i.p
         let speed = i.phase.isWorking ? 1.6 : 0.7
-        ZStack {
-            // Contact shadow, with light focused through the sphere into its middle.
-            Ellipse().fill(.black.opacity(p.dark ? 0.45 : 0.16))
-                .frame(width: R * 1.4, height: R * 0.2).blur(radius: 9).offset(y: R * 1.08)
-            Ellipse().fill(p.mist.opacity(p.dark ? 0.55 : 0.75))
-                .frame(width: R * 0.55, height: R * 0.09).blur(radius: 5).offset(y: R * 1.06)
-
-            // The living field the glass refracts.
-            Flow(p: p, t: i.t, speed: speed)
-                .frame(width: R * 2.7, height: R * 2.7)
-                .blur(radius: 30)
-                .mask(Circle().fill(RadialGradient(colors: [.black, .black.opacity(0)], center: .center,
-                                                   startRadius: R * 0.55, endRadius: R * 1.35)))
-                .opacity(p.dark ? 0.7 : 0.5)
-
-            sphere(p, speed: speed)
-                .scaleEffect(1 + 0.02 * i.hover)
-        }
-        .frame(width: 2 * R, height: 2 * R)
+        sphere(p, speed: speed)
+            .scaleEffect(1 + 0.02 * i.hover)
+            .frame(width: 2 * R, height: 2 * R)
     }
 
     private func sphere(_ p: OrbColors, speed: Double) -> some View {
@@ -340,7 +331,6 @@ private struct GlassOrb: View {
                 Circle().inset(by: 2.5).trim(from: 0, to: i.phase.progress)
                     .stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: p.mist, radius: 3)
                     .animation(.easeOut(duration: 0.4), value: i.phase.progress)
             }
         }
@@ -388,9 +378,6 @@ private struct MetalOrb: View {
         let shape = BlobShape(t: i.t, amplitude: amplitude, ripple: ripple)
         let scale = i.phase.isCleaning ? 0.9 : 1.0
         ZStack {
-            // Grounding shadow.
-            Ellipse().fill(.black.opacity(p.dark ? 0.5 : 0.18))
-                .frame(width: R * 1.3, height: R * 0.18).blur(radius: 8).offset(y: R * 1.07 * scale)
             ZStack {
                 reflection(p)
                 // Silhouette darkening: metal edges mirror the darker surroundings.
@@ -402,12 +389,12 @@ private struct MetalOrb: View {
                 Circle().inset(by: R * 0.12).trim(from: 0.6, to: 0.7)
                     .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: R * 0.07, lineCap: .round))
                     .blur(radius: 1)
+                if i.phase.isWorking { ProgressStroke(progress: i.phase.progress) }
             }
             .frame(width: 2 * R, height: 2 * R)
             .clipShape(shape)
             .scaleEffect(scale * (1 + 0.015 * i.hover))
             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: scale)
-            if i.phase.isWorking { ProgressStroke(p: p, progress: i.phase.progress) }
         }
         .frame(width: 2 * R, height: 2 * R)
     }
@@ -452,7 +439,7 @@ private struct MetalOrb: View {
 /// A matte disc: the accent's deep shade, a slow aurora under the surface, a soft flowing
 /// value-noise field, and film grain that moves at 24 fps over a fixed fine dither. A faint
 /// inner shadow and top light make it feel like a matte object. The figure sits on its calm
-/// centre; progress is one thin stroke outside.
+/// centre; progress is one thin stroke inside the rim.
 private struct NoiseOrb: View {
     let i: OrbFrame
 
@@ -461,7 +448,6 @@ private struct NoiseOrb: View {
         let d = 2 * R
         let frame = Int(i.t * 24)
         ZStack {
-            if i.phase.isWorking { ProgressStroke(p: p, progress: i.phase.progress) }
             ZStack {
                 p.deep
                 Flow(p: p, t: i.t, speed: i.phase.isWorking ? 1.4 : 0.7, colors: [
@@ -491,6 +477,7 @@ private struct NoiseOrb: View {
                 Circle().strokeBorder(.black.opacity(p.dark ? 0.35 : 0.22), lineWidth: R * 0.1).blur(radius: R * 0.08)
                 Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0)], startPoint: .top, endPoint: .center),
                                       lineWidth: 1)
+                if i.phase.isWorking { ProgressStroke(progress: i.phase.progress) }
             }
             .frame(width: d, height: d)
             .clipShape(Circle())
