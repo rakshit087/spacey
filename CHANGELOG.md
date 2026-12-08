@@ -2,12 +2,13 @@
 
 All notable changes to Spacey are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-08
 
 Spacey is now a native Mac app, rebuilt from scratch in SwiftUI on a Rust cleaning engine. It is now called **Spacey: Cleaner for Mac**.
 
 ### Changed
 - A new, very minimal design that follows macOS: light and dark, your accent colour, and Liquid Glass on macOS 26.
+- A new icon: the orb, which takes on your accent colour in the Dock while Spacey runs.
 - One universal app for Apple silicon and Intel Macs.
 - Signed with a Developer ID and notarized by Apple, so it opens without the "Open Anyway" step.
 - Updates come through Sparkle: Spacey checks once a day, or choose **Spacey → Check for Updates…**.
