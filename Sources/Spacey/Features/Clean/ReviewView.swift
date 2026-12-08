@@ -125,7 +125,7 @@ struct ReviewView: View {
                     Text(verbatim: "Clean 000.00 GB").hidden()
                     Text(verbatim: "Clean 000 bytes").hidden()
                     CountingBytes(bytes: selection.selectedBytes) { parts in
-                        Text(selection.isEmpty ? "Clean" : "Clean \(parts.number) \(parts.unit)")
+                        Text(selection.isEmpty || parts.number == "0" ? "Clean" : "Clean \(parts.number) \(parts.unit)")
                     }
                 }
                 .monospacedDigit()

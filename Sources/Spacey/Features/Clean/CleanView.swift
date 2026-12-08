@@ -144,7 +144,11 @@ struct CountingBytes<Content: View>: View {
             } else {
                 parts = Fmt.byteParts(bytes, unitOf: reference, zeroPads: bytes > 0)
             }
-            return content(parts).contentTransition(.identity)
+            // The text's frame never animates: a new label drawn at once in a frame still sliding
+            // to its new size would sit off-centre, past its button's edge, for a moment.
+            return content(parts)
+                .contentTransition(.identity)
+                .transaction { $0.animation = nil }
         }
     }
 }
