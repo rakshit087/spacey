@@ -3,6 +3,16 @@
     <channel>
         <title>Spacey</title>
         <item>
+            <title>0.3.0</title>
+            <pubDate>Wed, 09 Dec 2026 15:44:50 +0530</pubDate>
+            <link>https://github.com/rakshit087/spacey</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/rakshit087/spacey/releases</sparkle:fullReleaseNotesLink>
+            <sparkle:version>77</sparkle:version>
+            <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/rakshit087/spacey/releases/download/v0.3.0/Spacey-0.3.0.dmg" length="4049082" type="application/octet-stream" sparkle:edSignature="W2uZ9IvB5ezf0dxy9oZ7nzcC0zAZr9tR5MrjUENvIRv2rwnbbMIgYz27+zRIPEpZ4aTitiTi3CxzVIh2Dt96Bw=="/>
+        </item>
+        <item>
             <title>0.2.0</title>
             <pubDate>Tue, 08 Dec 2026 23:39:10 +0530</pubDate>
             <link>https://github.com/rakshit087/spacey</link>
