@@ -191,6 +191,7 @@ private struct CategoryRow: View {
         let selected = model.selection.selectedBytes(in: category)
         HStack(spacing: Brand.Metrics.stackSpacing) {
             Button {
+                Haptics.tick()
                 withAnimation(Brand.Motion.spring(reduceMotion)) { model.selection.toggle(category) }
             } label: {
                 CheckBox(mark: state.mark).contentShape(Rectangle())
@@ -259,6 +260,7 @@ private struct ItemRow: View {
         let selected = model.selection.isSelected(item)
         HStack(spacing: Brand.Metrics.stackSpacing) {
             Button {
+                Haptics.tick()
                 withAnimation(Brand.Motion.spring(reduceMotion)) { model.selection.toggle(item, in: category) }
             } label: {
                 HStack(spacing: Brand.Metrics.stackSpacing) {

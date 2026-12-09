@@ -6,7 +6,8 @@
 #   UNIVERSAL=1     build for arm64 and x86_64 (release builds use this)
 #   BUILD_NUMBER    CFBundleVersion; default: number of commits on HEAD
 #   SU_FEED_URL     Sparkle appcast URL; default: the public GitHub Pages feed
-#   SIGN_IDENTITY   codesign identity; default "-" (ad hoc). scripts/release.sh signs for real.
+#   SIGN_IDENTITY   codesign identity. Default: the keychain's Developer ID Application identity
+#                   if there is one, else "-" (ad hoc). scripts/release.sh signs for real.
 #   SKIP_CORE=1     do not run scripts/build-core.sh (use whatever core library is there)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -73,11 +74,21 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-# Sign inside-out (never --deep). Ad hoc by default; with a real identity, add the hardened
-# runtime and a secure timestamp, which notarization needs.
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
-SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
-if [ "$SIGN_IDENTITY" != "-" ]; then SIGN_ARGS+=(--options runtime --timestamp); fi
+# Sign inside-out (never --deep). With an identity given, add the hardened runtime and a secure
+# timestamp, which notarization needs.
+#
+# No identity given: use the keychain's Developer ID if there is one (no timestamp, so it works
+# offline). macOS ties permissions such as Full Disk Access to the signature; an ad-hoc build
+# gets a new one on every rebuild, so each rebuild would be asked again.
+if [ -n "${SIGN_IDENTITY:-}" ]; then
+  SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
+  if [ "$SIGN_IDENTITY" != "-" ]; then SIGN_ARGS+=(--options runtime --timestamp); fi
+else
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+    | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+  SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+  SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
+fi
 codesign "${SIGN_ARGS[@]}" "$FW/Versions/B/Autoupdate"
 codesign "${SIGN_ARGS[@]}" "$FW/Versions/B/Updater.app"
 codesign "${SIGN_ARGS[@]}" "$FW"

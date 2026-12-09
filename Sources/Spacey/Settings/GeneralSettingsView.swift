@@ -5,6 +5,7 @@ struct GeneralSettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @ObservedObject private var updater = Updater.shared
+    private let access = DiskAccess.shared
 
     var body: some View {
         Form {
@@ -16,6 +17,17 @@ struct GeneralSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                LabeledContent("Full Disk Access") {
+                    HStack {
+                        Text(access.granted ? "On" : "Off").foregroundStyle(.secondary)
+                        if !access.granted {
+                            Button("Open Settings") { access.openSettings() }
+                        }
+                    }
+                }
+                .help("One permission for every folder Spacey looks in, so macOS stops asking each time")
             }
             Section {
                 if updater.isAvailable {
@@ -34,7 +46,10 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
+        .onAppear {
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+            access.refresh()
+        }
     }
 
     private var launchBinding: Binding<Bool> {

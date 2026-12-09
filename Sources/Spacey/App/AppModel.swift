@@ -91,6 +91,7 @@ final class AppModel {
         errorMessage = nil
         report = nil
         phase = .scanning(nil)
+        Haptics.tap()
         run += 1
         let backend = backend, run = run
         // A cancelled run may still be unwinding in the core, which refuses a second one
@@ -121,6 +122,7 @@ final class AppModel {
                 expanded = []
                 errorMessage = notice
                 phase = .review
+                Haptics.done()
             } catch let error as CleanerError where error.isCancelled {
                 // Cancelled: `cancel()` already went back to idle.
             } catch {
@@ -161,6 +163,7 @@ final class AppModel {
         }
         errorMessage = nil  // a rescan notice belongs to the review, not to what comes after
         phase = .cleaning(nil)
+        Haptics.tap()
         run += 1
         let backend = backend, run = run
         task = Task {
@@ -175,7 +178,7 @@ final class AppModel {
                                     history: result.history)
                 report = nil
                 phase = .done(result)
-                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                Haptics.done()
             } catch {
                 errorMessage = error.localizedDescription
                 report = nil
