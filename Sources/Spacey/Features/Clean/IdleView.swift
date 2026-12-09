@@ -5,6 +5,7 @@ import SpaceyKit
 struct IdleView: View {
     let orb: Namespace.ID
     @Environment(AppModel.self) private var model
+    private let access = DiskAccess.shared
 
     var body: some View {
         VStack(spacing: Brand.Metrics.sectionSpacing) {
@@ -36,22 +37,44 @@ struct IdleView: View {
             if let error = model.errorMessage {
                 QuietMessage(text: error)
             }
+            if !access.granted {
+                FullDiskAccessNote(access: access)
+            }
             Spacer(minLength: 0)
         }
         .padding(Brand.Metrics.screenPadding)
     }
 }
 
-/// The Scan button: the orb. Swells a little on hover, gives on press.
+/// Asks once for Full Disk Access, so macOS stops asking folder by folder. Gone once granted.
+private struct FullDiskAccessNote: View {
+    let access: DiskAccess
+
+    var body: some View {
+        HStack(spacing: Brand.Metrics.tightSpacing) {
+            Image(systemName: "lock.open")
+            Text("Give Spacey Full Disk Access so macOS stops asking about each folder.")
+            Button("Open Settings") { access.openSettings() }
+                .buttonStyle(.link)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .help("System Settings › Privacy & Security › Full Disk Access: switch Spacey on")
+    }
+}
+
+/// The Scan button: the orb. Gives on press; its inner layers follow the pointer.
 struct ScanOrb: View {
     let orb: Namespace.ID
     let action: () -> Void
     @Environment(\.reduceMotion) private var reduceMotion
     @State private var hovering = false
+    @State private var tilt: CGSize = .zero
 
     var body: some View {
         Button(action: action) {
-            OrbView(phase: .idle, hover: hovering ? 1 : 0) {
+            OrbView(phase: .idle, hover: hovering ? 1 : 0, tilt: tilt) {
                 Text("Scan").font(Brand.Typography.orb)
             }
             .contentShape(Circle())
@@ -59,6 +82,15 @@ struct ScanOrb: View {
         .buttonStyle(OrbButtonStyle(reduceMotion: reduceMotion))
         .orbGeometry(orb)
         .onHover { hovering = $0 }
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let p):
+                let r = Brand.Metrics.orb / 2
+                tilt = CGSize(width: max(-1, min(1, (p.x - r) / r)), height: max(-1, min(1, (p.y - r) / r)))
+            case .ended:
+                tilt = .zero
+            }
+        }
         .accessibilityLabel("Scan")
         .accessibilityHint("Looks for files that are safe to remove. Nothing is deleted yet.")
         .help("Scan for clutter (⌘R)")

@@ -77,7 +77,6 @@ enum Brand {
         /// Scan orb and the progress ring it turns into.
         static let orb: CGFloat = 176
         static let ringWidth: CGFloat = 6
-        static let orbHoverScale: CGFloat = 1.03
         static let orbPressScale: CGFloat = 0.96
         /// Bottom action bar.
         static let barPaddingH: CGFloat = 24
@@ -137,7 +136,8 @@ enum Brand {
     enum Orb {
         /// The moment the orb freezes at under Reduce Motion.
         static let stillTime: Double = 3.2
-        static let hoverSpring = Animation.spring(response: 0.35, dampingFraction: 0.85)
+        /// How the orb's inner layers follow the pointer.
+        static let tiltSpring = Animation.spring(response: 0.45, dampingFraction: 0.8)
         /// Room above and below the orb.
         static let padding: CGFloat = 10
     }

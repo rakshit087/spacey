@@ -25,16 +25,23 @@ enum OrbPhase: Equatable {
 
 /// The orb: a calm, tactile disc of living grain. The accent's deep shade, a slow aurora under
 /// the surface, a soft flowing value-noise field, and film grain that moves at 24 fps over a
-/// fixed fine dither. A faint inner shadow and top light make it feel like a matte object. The
-/// figure (`label`) sits on its calm centre; progress is one thin stroke inside the rim.
+/// fixed fine dither. Shading makes it read as a ball rather than a disc: light from the top left,
+/// a darker lower-right side, a little light bounced back along the bottom edge, and a sheen.
+///
+/// Inside it has depth, like looking into glass: the blurred aurora is far back and the soft
+/// lights nearer. With `tilt` (the pointer's place over the orb, -1...1 on each axis) the deeper a layer
+/// is, the further it shifts away from the pointer; the surface stays put. The figure (`label`)
+/// sits on its calm centre; progress is one thin stroke inside the rim.
 ///
 /// Cost: every texture is drawn once. The motion is Core Animation (moves and turns of those
 /// textures), which the system composites without waking the app, so the orb uses next to no
 /// CPU. It stops while the window is hidden or the app is in the background, and is still under
-/// Reduce Motion. Nothing is drawn outside the disc: no glow, no shadow.
+/// Reduce Motion (no parallax either). Nothing is drawn outside the disc: no glow, no shadow.
 struct OrbView<Label: View>: View {
     var phase: OrbPhase
     var hover: Double = 0
+    /// Where the pointer is over the orb, -1...1 on each axis (zero: centred or away).
+    var tilt: CGSize = .zero
     @ViewBuilder var label: Label
 
     @Environment(\.theme) private var theme
@@ -45,16 +52,24 @@ struct OrbView<Label: View>: View {
     var body: some View {
         let dark = colorScheme == .dark
         let d = Brand.Metrics.orb
-        NoiseLayers(palette: OrbColors(theme.color, dark: dark), paletteKey: "\(theme.key)-\(dark)",
+        let palette = OrbColors(theme.color, dark: dark)
+        let t = reduceMotion ? .zero : tilt
+        NoiseLayers(palette: palette, paletteKey: "\(theme.key)-\(dark)",
                     progress: phase.isWorking ? phase.progress : nil, working: phase.isWorking, hovering: hover > 0.5,
-                    running: visible && !reduceMotion, still: reduceMotion)
+                    running: visible && !reduceMotion, still: reduceMotion, tilt: t)
         .frame(width: d, height: d)
+        // The sheen: a soft light at the top left, on the surface, so it moves only a little.
+        .overlay {
+            Circle().fill(RadialGradient(colors: [.white.opacity(dark ? 0.2 : 0.26), .white.opacity(0)],
+                                         center: UnitPoint(x: 0.32 - 0.03 * t.width, y: 0.24 - 0.03 * t.height),
+                                         startRadius: 0, endRadius: d * 0.42))
+                .allowsHitTesting(false)
+        }
         .clipShape(Circle())
-        .scaleEffect(1 + 0.02 * (reduceMotion ? 0 : hover))
         // onAccent: white, or dark on a light custom accent where white would not read.
         .overlay { label.foregroundStyle(theme.onAccent) }
         .frame(width: d, height: d)
-        .animation(reduceMotion ? nil : Brand.Orb.hoverSpring, value: hover)
+        .animation(reduceMotion ? nil : Brand.Orb.tiltSpring, value: t)
     }
 }
 
@@ -95,12 +110,14 @@ private struct NoiseLayers: NSViewRepresentable {
     let hovering: Bool
     let running: Bool
     let still: Bool
+    let tilt: CGSize
 
     func makeNSView(context: Context) -> NoiseLayerView { NoiseLayerView() }
 
     func updateNSView(_ view: NoiseLayerView, context: Context) {
         view.update(palette: palette, key: paletteKey, progress: progress, working: working, hovering: hovering,
                     running: running, still: still)
+        view.parallax(tilt)
     }
 }
 
@@ -296,8 +313,8 @@ private final class NoiseLayerView: NSView {
             flowA.contents = Self.flowImage(p, t: 0)
             flowB.contents = Self.flowImage(p, t: 40)
             let spark = NSColor(p.light).blended(withFraction: 0.5, of: .white) ?? NSColor(p.light)
-            for (l, (c, alpha)) in zip(lights, [(NSColor(p.light), 0.95), (NSColor(p.cool), 0.85), (NSColor(p.warm), 0.8),
-                                               (spark, 0.85)]) {
+            for (l, (c, alpha)) in zip(lights, [(NSColor(p.light), 0.8), (NSColor(p.cool), 0.7), (NSColor(p.warm), 0.8),
+                                               (spark, 0.9)]) {
                 l.colors = [c.withAlphaComponent(alpha).cgColor, c.withAlphaComponent(alpha * 0.55).cgColor,
                             c.withAlphaComponent(0).cgColor]
             }
@@ -327,6 +344,19 @@ private final class NoiseLayerView: NSView {
                 Self.clock = OrbClock(flow: flow.timeOffset, drift: drift.timeOffset, rates: next, at: now)
                 rates = next
             }
+        }
+        CATransaction.commit()
+    }
+
+    /// Looking into glass: the deeper a layer, the further it shifts away from the pointer. The
+    /// surface layers (noise, grain, rim) stay put. Points at the orb's full size.
+    func parallax(_ t: CGSize) {
+        let d = Self.d
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.35)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        for (l, depth) in [(flowA, 14.0), (flowB, 11.0), (wander, 7.0)] {
+            l.position = CGPoint(x: d / 2 - depth * t.width, y: d / 2 - depth * t.height)
         }
         CATransaction.commit()
     }
@@ -375,12 +405,19 @@ private final class NoiseLayerView: NSView {
         l.add(a, forKey: "slide")
     }
 
-    /// The rim's inner shadow and top light, and a soft sheen at the top left that gives the disc depth.
+    /// What makes the disc a ball: a shadow side at the lower right, light bounced back along the
+    /// bottom edge, the rim's inner shadow and its top light. The sheen is in `OrbView`, so it can move.
     @MainActor
     private static func rimImage(dark: Bool) -> CGImage? {
         let renderer = ImageRenderer(content: ZStack {
-            Circle().fill(RadialGradient(colors: [.white.opacity(dark ? 0.12 : 0.16), .white.opacity(0)],
-                                         center: UnitPoint(x: 0.3, y: 0.22), startRadius: 0, endRadius: d * 0.45))
+            // Shadow side: clear where the light falls, darker towards the lower right.
+            Circle().fill(RadialGradient(colors: [.black.opacity(0), .black.opacity(0), .black.opacity(dark ? 0.42 : 0.3)],
+                                         center: UnitPoint(x: 0.34, y: 0.28), startRadius: 0, endRadius: d * 0.82))
+            // Bounce light: a thin bright crescent just inside the bottom edge.
+            Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0), .white.opacity(dark ? 0.14 : 0.2)],
+                                                 startPoint: .center, endPoint: .bottom),
+                                  lineWidth: d * 0.05)
+                .blur(radius: d * 0.025)
             Circle().strokeBorder(.black.opacity(dark ? 0.35 : 0.22), lineWidth: d * 0.05).blur(radius: d * 0.04)
             Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0)], startPoint: .top, endPoint: .center),
                                   lineWidth: 1)
